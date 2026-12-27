@@ -11,8 +11,8 @@
   position: absolute;
   top: 6px;
   right: 6px;
-  background: var(--overlay);
-  color: var(--subtle);
+  background: var(--surface-raised);
+  color: var(--secondary);
   border: 1px solid var(--muted);
   border-radius: 6px;
   padding: 2px 8px;
@@ -29,12 +29,12 @@
 }
 
 .copy-code-btn:hover {
-  color: var(--text);
+  color: var(--foreground);
   background: var(--muted);
 }
 
 .copy-code-btn.copied {
-  color: var(--foam);
-  border-color: var(--foam);
+  color: var(--success);
+  border-color: var(--success);
   opacity: 1;
 }

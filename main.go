@@ -30,6 +30,7 @@ func main() {
 	mux.HandleFunc("/api/models", zenai.HandleModels)
 	mux.HandleFunc("/api/chat", zenai.HandleChat)
 	mux.HandleFunc("/api/shutdown", zenai.HandleShutdown)
+	mux.HandleFunc("GET /css/desktop-theme.css", zenai.ThemeStylesheet())
 
 	staticFS, _ := fs.Sub(staticFiles, "static")
 	mux.Handle("/", http.FileServer(http.FS(staticFS)))
@@ -84,8 +85,17 @@ func main() {
 	w.Bind("openURL", func(url string) {
 		exec.Command("xdg-open", url).Start()
 	})
+	stopThemeReloads := zenai.ListenForThemeReloads(func() {
+		w.Dispatch(func() {
+			w.Eval(`{
+				const theme = document.getElementById("desktop-theme");
+				if (theme) theme.href = "/css/desktop-theme.css?v=" + Date.now();
+			}`)
+		})
+	})
 	w.Navigate(target)
 	w.Run()
+	stopThemeReloads()
 	w.Destroy()
 
 	zenai.Shutdown(srv)

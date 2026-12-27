@@ -2,7 +2,12 @@
 
 talks to robots.
 
-minimal Rosé-Pine-Moon chat ui with optional web search.
+minimal chat ui with optional web search.
+
+Zen AI follows the desktop `theme` switcher, including live updates while the
+chat is open. It reads the active palette from
+`${XDG_STATE_HOME:-$HOME/.local/state}/theme/current`. Rosé Pine is the fallback
+when no valid palette is available.
 
 ## do
 

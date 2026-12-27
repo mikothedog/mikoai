@@ -13,8 +13,8 @@
 
 .message-actions button {
   background: none;
-  border: 1px solid var(--overlay);
-  color: var(--subtle);
+  border: 1px solid var(--border);
+  color: var(--secondary);
   border-radius: 6px;
   padding: 2px 8px;
   font-size: 0.75rem;
@@ -24,11 +24,11 @@
 }
 
 .message-actions button:hover {
-  color: var(--text);
+  color: var(--foreground);
   border-color: var(--muted);
 }
 
 .message-actions button.copied {
-  color: var(--foam);
-  border-color: var(--foam);
+  color: var(--success);
+  border-color: var(--success);
 }

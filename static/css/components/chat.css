@@ -7,7 +7,7 @@
   flex-direction: column;
   scrollbar-gutter: stable;
   scrollbar-width: thin;
-  scrollbar-color: var(--overlay) transparent;
+  scrollbar-color: var(--surface-raised) transparent;
 }
 
 #chat::-webkit-scrollbar {
@@ -19,7 +19,7 @@
 }
 
 #chat::-webkit-scrollbar-thumb {
-  background: var(--overlay);
+  background: var(--surface-raised);
   border-radius: 4px;
 }
 
