@@ -1,10 +1,11 @@
 let abortController = null;
 
-function addMessage(role, content) {
+function addMessage(role, content, model = '') {
   const el = document.createElement('div');
   el.className = 'message ' + role;
   el.dataset.content = content;
   if (role === 'assistant') {
+    el.dataset.speaker = model || 'Assistant';
     el.innerHTML = renderMarkdown(content) || '\u200B';
     renderMath(el);
     addCodeCopyButtons(el);
@@ -17,10 +18,10 @@ function addMessage(role, content) {
   return el;
 }
 
-function updateLastMessage(content) {
+function updateLastMessage(content, model) {
   let last = messagesEl.lastElementChild;
   if (!last || !last.classList.contains('assistant')) {
-    last = addMessage('assistant', '');
+    last = addMessage('assistant', '', model);
   }
   last.innerHTML = renderMarkdown(content) || '\u200B';
   last.dataset.content = content;
@@ -76,7 +77,8 @@ async function sendMessage(content) {
   const { query } = parseModeFromQuery(content);
   content = query;
   if (!content.trim()) return;
-  if (!currentModel) {
+  const model = currentModel;
+  if (!model) {
     updateLastMessage('Error: no Ollama model available. Run `ollama pull <model>` first.');
     return;
   }
@@ -94,7 +96,7 @@ async function sendMessage(content) {
     const res = await fetch('/api/chat', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ model: currentModel, messages: collectMessages() }),
+      body: JSON.stringify({ model, messages: collectMessages() }),
       signal: abortController.signal,
     });
 
@@ -106,12 +108,12 @@ async function sendMessage(content) {
     const reader = res.body.getReader();
     const decoder = new TextDecoder();
 
-    await readStream(reader, decoder, (full, done) => {
-      updateLastMessage(full);
+    await readStream(reader, decoder, (full) => {
+      updateLastMessage(full, model);
     });
   } catch (err) {
     if (err.name !== 'AbortError') {
-      updateLastMessage('Error: ' + err.message);
+      updateLastMessage('Error: ' + err.message, model);
     }
   }
 

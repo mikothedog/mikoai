@@ -19,21 +19,25 @@
 <body>
 <div id="app">
   <header>
-    <h1>zen-ai</h1>
+    <h1>zen-ai<span aria-hidden="true">.</span></h1>
     <div id="model-select" class="dropdown">
-      <button class="dropdown-toggle"></button>
+      <button class="dropdown-toggle" type="button">Select model…</button>
       <ul class="dropdown-menu"></ul>
     </div>
   </header>
   <main id="chat">
     <div id="messages"></div>
-    <div id="loading" class="hidden">
-      <div class="dot-pulse"></div>
-    </div>
+    <section class="empty-chat" aria-labelledby="empty-title">
+      <h2 id="empty-title">Start a conversation</h2>
+      <p>Start a message with <kbd>!</kbd> to search the web.</p>
+    </section>
+    <div id="loading" class="hidden" role="status">Generating response<span class="loading-sweep" aria-hidden="true"></span></div>
   </main>
   <footer>
-    <textarea id="input" rows="1" placeholder="Type a message..." autofocus></textarea>
-    <button id="send" disabled>Send</button>
+    <div class="composer">
+      <textarea id="input" rows="1" aria-label="Message" placeholder="Type a message…" autofocus></textarea>
+      <button id="send" disabled>Send</button>
+    </div>
   </footer>
 </div>
 <script src="/katex/katex.min.js"></script>

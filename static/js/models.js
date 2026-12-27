@@ -29,7 +29,7 @@ function setModel(name) {
     li.classList.toggle('active', li.dataset.model === name);
   });
   dropdownMenu.classList.remove('open');
-  sendBtn.disabled = !name;
+  sendBtn.disabled = !name || inputEl.disabled;
 }
 
 function resolveModel(models, preferredMode, preferredModel) {

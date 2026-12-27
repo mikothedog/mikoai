@@ -1,33 +1,40 @@
 .dropdown {
   position: relative;
+  min-width: 0;
+  max-width: min(60%, 320px);
 }
 
 .dropdown-toggle {
-  background: var(--surface);
+  display: block;
+  position: relative;
+  max-width: 100%;
+  background: var(--surface-raised);
   color: var(--foreground);
   border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 0.5rem 2rem 0.5rem 1rem;
-  font-size: 0.875rem;
+  border-radius: var(--radius);
+  padding: 7px 27px 7px 10px;
+  font-size: 12px;
+  line-height: 1.4;
   cursor: pointer;
-  outline: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
-  position: relative;
 }
 
 .dropdown-toggle::after {
   content: "";
   position: absolute;
-  right: 0.75rem;
+  right: 12px;
   top: 50%;
-  margin-top: -2px;
-  border-left: 4px solid transparent;
-  border-right: 4px solid transparent;
-  border-top: 5px solid var(--muted);
+  width: 6px;
+  height: 6px;
+  border-right: 1px solid var(--accent);
+  border-bottom: 1px solid var(--accent);
+  transform: translateY(-70%) rotate(45deg);
 }
 
-.dropdown-toggle:focus {
-  border-color: var(--link);
+.dropdown-toggle:hover {
+  border-color: var(--accent);
 }
 
 .dropdown-menu {
@@ -35,15 +42,19 @@
   position: absolute;
   top: 100%;
   right: 0;
-  margin-top: 4px;
+  margin-top: 6px;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 0.25rem 0;
+  border-radius: var(--radius);
+  padding: 4px;
   list-style: none;
+  width: max-content;
   min-width: 100%;
-  z-index: 100;
-  overflow: hidden;
+  max-width: min(320px, calc(100vw - 2 * var(--gutter)));
+  max-height: min(300px, calc(100vh - 64px));
+  z-index: 1;
+  overflow-y: auto;
+  font: 12px / 1.4 var(--font-mono);
 }
 
 .dropdown-menu.open {
@@ -51,18 +62,18 @@
 }
 
 .dropdown-menu li {
-  padding: 0.5rem 1rem;
-  font-size: 0.875rem;
-  color: var(--foreground);
+  padding: 8px 10px;
+  border-left: 2px solid transparent;
   cursor: pointer;
-  white-space: nowrap;
-}
-
-.dropdown-menu li:hover {
-  background: var(--surface-raised);
+  overflow-wrap: anywhere;
 }
 
 .dropdown-menu li.active {
-  color: var(--accent);
+  background: var(--selection);
+  color: var(--selection-fg);
+  border-color: var(--accent);
+}
+
+.dropdown-menu li:hover {
   background: var(--surface-raised);
 }
