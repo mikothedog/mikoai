@@ -1,4 +1,5 @@
 import { JSDOM } from 'jsdom';
+import vm from 'node:vm';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -6,23 +7,19 @@ import { fileURLToPath } from 'url';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const jsDir = path.join(__dirname, '..', 'js');
 
+const contexts = new WeakMap();
+
 export function createTestEnv() {
-  const dom = new JSDOM(`
-    <!DOCTYPE html>
-    <div id="messages"></div>
-    <div id="chat" style="height: 500px; overflow-y: auto;"><div id="messages"></div></div>
-    <div id="loading" class="hidden"></div>
-    <textarea id="input"></textarea>
-    <button id="send"></button>
-    <div class="dropdown-toggle">deepseek-r1:14b</div>
-    <ul class="dropdown-menu"></ul>
-  `, {
+  const dom = new JSDOM(fs.readFileSync(path.join(__dirname, '../index.html'), 'utf8'), {
     url: 'http://localhost',
     pretendToBeVisual: true,
     runScripts: 'outside-only',
   });
 
   const window = dom.window;
+  contexts.set(window, dom.getInternalVMContext());
+  window.fetch = async () => ({ ok: true, json: async () => [{ name: 'local' }] });
+  window.TextDecoder = TextDecoder;
   const document = window.document;
 
   const { navigator } = window;
@@ -33,11 +30,10 @@ export function createTestEnv() {
 
 export function evalJS(window) {
   const jsFiles = ['constants.js', 'dom.js', 'clipboard.js', 'markdown.js', 'ui.js', 'models.js', 'app.js'];
-  let allCode = '';
   for (const file of jsFiles) {
-    allCode += fs.readFileSync(path.join(jsDir, file), 'utf-8') + '\n';
+    const filename = path.join(jsDir, file);
+    vm.runInContext(fs.readFileSync(filename, 'utf8'), contexts.get(window), { filename });
   }
-  window.eval(allCode);
 }
 
 export function setChatScroll(window, scrollTop, scrollHeight, clientHeight) {

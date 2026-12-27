@@ -146,27 +146,19 @@ describe('collectMessages', () => {
   });
 });
 
-describe('setLoading', () => {
-  it('should show loading', () => {
-    window.setLoading(true);
-    assert.ok(!window.loadingEl.classList.contains('hidden'));
-  });
-
-  it('should hide loading', () => {
-    window.setLoading(false);
-    assert.ok(window.loadingEl.classList.contains('hidden'));
-  });
-});
-
 describe('toggleInput', () => {
-  it('should disable input and send', () => {
+  it('should disable input and allow stopping', () => {
     window.toggleInput(true);
+    assert.equal(window.chatContainer.getAttribute('aria-busy'), 'true');
     assert.ok(window.inputEl.disabled);
-    assert.ok(window.sendBtn.disabled);
+    assert.equal(window.sendBtn.textContent, 'Stop');
+    assert.ok(!window.sendBtn.disabled);
   });
 
   it('should enable input and send', () => {
+    window.setModel('local');
     window.toggleInput(false);
+    assert.equal(window.chatContainer.getAttribute('aria-busy'), 'false');
     assert.ok(!window.inputEl.disabled);
     assert.ok(!window.sendBtn.disabled);
   });

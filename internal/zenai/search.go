@@ -1,7 +1,9 @@
 package zenai
 
 import (
+	"context"
 	"fmt"
+	"html"
 	"io"
 	"net/http"
 	"net/url"
@@ -28,10 +30,14 @@ var (
 	spaceRe   = regexp.MustCompile(`\s+`)
 )
 
-func SearchDuckDuckGo(query string) (string, error) {
+func search(ctx context.Context, query string) (string, error) {
+	query = strings.TrimSpace(query)
+	if query == "" || len(query) > 2048 {
+		return "", fmt.Errorf("empty or oversized search query")
+	}
 	u := fmt.Sprintf("https://html.duckduckgo.com/html/?q=%s", url.QueryEscape(query))
 
-	req, err := http.NewRequest("GET", u, nil)
+	req, err := http.NewRequestWithContext(ctx, "GET", u, nil)
 	if err != nil {
 		return "", err
 	}
@@ -47,12 +53,19 @@ func SearchDuckDuckGo(query string) (string, error) {
 	}
 	defer resp.Body.Close()
 
-	body, err := io.ReadAll(resp.Body)
+	if resp.StatusCode != 200 {
+		return "", fmt.Errorf("search failed: %s", resp.Status)
+	}
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	if err != nil {
 		return "", err
 	}
 
-	return formatResults(query, string(body)), nil
+	results := formatResults(query, string(body))
+	if results == "" {
+		return "", fmt.Errorf("web search returned no usable results")
+	}
+	return results, nil
 }
 
 func formatResults(query, html string) string {
@@ -102,23 +115,5 @@ func cleanHTML(s string) string {
 	s = tagRe.ReplaceAllString(s, "")
 	s = spaceRe.ReplaceAllString(s, " ")
 	s = strings.TrimSpace(s)
-	s = strings.ReplaceAll(s, "&amp;", "&")
-	s = strings.ReplaceAll(s, "&lt;", "<")
-	s = strings.ReplaceAll(s, "&gt;", ">")
-	s = strings.ReplaceAll(s, "&quot;;", "\"")
-	s = strings.ReplaceAll(s, "&#39;", "'")
-	return s
-}
-
-func getLastUserMessage(msgs []Message) string {
-	for i := len(msgs) - 1; i >= 0; i-- {
-		if msgs[i].Role == "user" {
-			return msgs[i].Content
-		}
-	}
-	return ""
-}
-
-func shouldSearch(msg string) bool {
-	return strings.HasPrefix(strings.TrimSpace(msg), "!")
+	return html.UnescapeString(s)
 }

@@ -7,6 +7,7 @@ type Model struct {
 }
 
 type Tool struct {
+	Type     string       `json:"type"`
 	Function ToolFunction `json:"function"`
 }
 
@@ -33,17 +34,11 @@ type ChatRequest struct {
 }
 
 type Message struct {
-	Role      string     `json:"role"`
-	Content   string     `json:"content,omitempty"`
-	ToolCalls []ToolCall `json:"tool_calls,omitempty"`
-}
-
-type ollamaModel struct {
-	Name string `json:"name"`
-}
-
-type ollamaTagsResponse struct {
-	Models []ollamaModel `json:"models"`
+	ToolName   string     `json:"tool_name,omitempty"`
+	ToolCallID string     `json:"tool_call_id,omitempty"`
+	Role       string     `json:"role"`
+	Content    string     `json:"content,omitempty"`
+	ToolCalls  []ToolCall `json:"tool_calls,omitempty"`
 }
 
 type ollamaMessage struct {
@@ -52,11 +47,13 @@ type ollamaMessage struct {
 }
 
 type ollamaChatResponse struct {
+	Error   string        `json:"error,omitempty"`
 	Message ollamaMessage `json:"message"`
 	Done    bool          `json:"done"`
 }
 
 type chatChunk struct {
+	Error   string `json:"error,omitempty"`
 	Content string `json:"content"`
 	Done    bool   `json:"done"`
 }

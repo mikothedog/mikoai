@@ -82,6 +82,7 @@ func TestCleanHTML(t *testing.T) {
 	}{
 		{"<b>bold</b> text", "bold text"},
 		{"hello &amp; world", "hello & world"},
+		{"&quot;test&quot;", `"test"`},
 		{"spaces   here", "spaces here"},
 		{"  trimmed  ", "trimmed"},
 	}
@@ -110,35 +111,11 @@ func TestCleanURL(t *testing.T) {
 	}
 }
 
-func TestShouldSearch(t *testing.T) {
-	tests := []struct {
-		msg  string
-		want bool
-	}{
-		{"!What is the capital of France?", true},
-		{"!who won the latest election?", true},
-		{"!how does photosynthesis work?", true},
-		{"!weather in Tokyo", true},
-		{"!current president of france", true},
-		{"What is the capital of France?", false},
-		{"who won the election?", false},
-		{"hello", false},
-		{"!", true},
-		{"! ", true},
-	}
-	for _, tc := range tests {
-		got := shouldSearch(tc.msg)
-		if got != tc.want {
-			t.Errorf("shouldSearch(%q) = %v, want %v", tc.msg, got, tc.want)
-		}
-	}
-}
-
 func TestLiveSearchGeneric(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping live search")
 	}
-	result, err := SearchDuckDuckGo("current president of france")
+	result, err := search(t.Context(), "current president of france")
 	if err != nil {
 		t.Fatal(err)
 	}

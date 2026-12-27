@@ -1,6 +1,7 @@
 package zenai
 
 import (
+	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -8,8 +9,10 @@ import (
 	"testing"
 )
 
+var approved = ToolPolicy{Approve: func(context.Context, string, string) bool { return true }}
+
 func TestGetTools(t *testing.T) {
-	tools := GetTools()
+	tools := ToolPolicy{AutoSearch: true, Approve: approved.Approve}.tools()
 
 	if len(tools) != 3 {
 		t.Fatalf("expected 3 tools, got %d", len(tools))
@@ -69,14 +72,14 @@ func TestGetTools(t *testing.T) {
 }
 
 func TestExecuteToolUnknown(t *testing.T) {
-	_, err := ExecuteTool("nonexistent", nil)
+	_, err := approved.execute(t.Context(), "nonexistent", json.RawMessage(`{}`))
 	if err == nil || !strings.Contains(err.Error(), "unknown tool") {
 		t.Errorf("expected 'unknown tool' error, got %v", err)
 	}
 }
 
 func TestExecuteToolReadFileInvalidArgs(t *testing.T) {
-	_, err := ExecuteTool("read_file", json.RawMessage(`invalid`))
+	_, err := approved.execute(t.Context(), "read_file", json.RawMessage(`invalid`))
 	if err == nil || !strings.Contains(err.Error(), "invalid arguments") {
 		t.Errorf("expected 'invalid arguments' error, got %v", err)
 	}
@@ -90,7 +93,7 @@ func TestExecuteToolReadFile(t *testing.T) {
 	}
 
 	args, _ := json.Marshal(toolArgs{Path: path})
-	result, err := ExecuteTool("read_file", args)
+	result, err := approved.execute(t.Context(), "read_file", args)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -101,7 +104,7 @@ func TestExecuteToolReadFile(t *testing.T) {
 
 func TestExecuteToolRunCommand(t *testing.T) {
 	args, _ := json.Marshal(toolArgs{Command: "echo hello"})
-	result, err := ExecuteTool("run_command", args)
+	result, err := approved.execute(t.Context(), "run_command", args)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -111,7 +114,7 @@ func TestExecuteToolRunCommand(t *testing.T) {
 }
 
 func TestExecuteToolRunCommandInvalidArgs(t *testing.T) {
-	_, err := ExecuteTool("run_command", json.RawMessage(`not json`))
+	_, err := approved.execute(t.Context(), "run_command", json.RawMessage(`not json`))
 	if err == nil || !strings.Contains(err.Error(), "invalid arguments") {
 		t.Errorf("expected 'invalid arguments' error, got %v", err)
 	}
@@ -188,18 +191,18 @@ func TestReadFileContentTooLarge(t *testing.T) {
 }
 
 func TestRunCommandEmpty(t *testing.T) {
-	_, err := RunCommand("")
+	_, err := runCommand(t.Context(), "")
 	if err == nil || !strings.Contains(err.Error(), "empty") {
 		t.Errorf("expected 'empty' error, got %v", err)
 	}
-	_, err = RunCommand("   ")
+	_, err = runCommand(t.Context(), "   ")
 	if err == nil || !strings.Contains(err.Error(), "empty") {
 		t.Errorf("expected 'empty' error, got %v", err)
 	}
 }
 
 func TestRunCommandSuccess(t *testing.T) {
-	result, err := RunCommand("echo hello world")
+	result, err := runCommand(t.Context(), "echo hello world")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -209,7 +212,7 @@ func TestRunCommandSuccess(t *testing.T) {
 }
 
 func TestRunCommandExitError(t *testing.T) {
-	result, err := RunCommand("false")
+	result, err := runCommand(t.Context(), "false")
 	if err == nil || !strings.Contains(err.Error(), "exit error") {
 		t.Errorf("expected 'exit error', got %v", err)
 	}
@@ -219,7 +222,7 @@ func TestRunCommandExitError(t *testing.T) {
 }
 
 func TestRunCommandWithStderr(t *testing.T) {
-	result, err := RunCommand("echo out && echo err >&2")
+	result, err := runCommand(t.Context(), "echo out && echo err >&2")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -228,5 +231,20 @@ func TestRunCommandWithStderr(t *testing.T) {
 	}
 	if !strings.Contains(result, "err") {
 		t.Errorf("expected stderr 'err' in result, got %q", result)
+	}
+}
+
+func TestBoundedCommand(t *testing.T) {
+	out, err := runCommand(t.Context(), "head -c 100000 /dev/zero")
+	if err != nil || len(out) > cmdMaxOutput+30 || !strings.Contains(out, "truncated") {
+		t.Fatal(len(out), err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if _, err := runCommand(ctx, "echo hello"); err != context.Canceled {
+		t.Error(err)
+	}
+	if _, err := ReadFileContent("/dev/null"); err == nil {
+		t.Fatal("accepted special file")
 	}
 }

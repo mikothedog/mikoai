@@ -20,7 +20,7 @@ func writeNDJSON(w http.ResponseWriter, chunks []ollamaChatResponse) {
 func TestStreamOllamaChatToolLoop(t *testing.T) {
 	var callCount int
 
-	mock := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	api := mockChat(t, func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
 		var req ollamaRequest
 		json.Unmarshal(body, &req)
@@ -71,20 +71,15 @@ func TestStreamOllamaChatToolLoop(t *testing.T) {
 		}
 
 		t.Errorf("unexpected call #%d", callCount)
-	}))
-	defer mock.Close()
-
-	originalURL := OllamaBaseURL
-	OllamaBaseURL = mock.URL
-	defer func() { OllamaBaseURL = originalURL }()
+	})
 
 	rec := httptest.NewRecorder()
-	err := StreamOllamaChat(rec, ChatRequest{
+	err := api.stream(t.Context(), rec, ChatRequest{
 		Model: "test-model",
 		Messages: []Message{
 			{Role: "user", Content: "run something"},
 		},
-	})
+	}, approved)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -131,25 +126,20 @@ func TestStreamOllamaChatToolLoop(t *testing.T) {
 }
 
 func TestStreamOllamaChatNoTools(t *testing.T) {
-	mock := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	api := mockChat(t, func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/x-ndjson")
 		writeNDJSON(w, []ollamaChatResponse{
 			{Message: ollamaMessage{Content: "Hello"}, Done: false},
 			{Message: ollamaMessage{Content: " world"}, Done: false},
 			{Message: ollamaMessage{Content: ""}, Done: true},
 		})
-	}))
-	defer mock.Close()
-
-	originalURL := OllamaBaseURL
-	OllamaBaseURL = mock.URL
-	defer func() { OllamaBaseURL = originalURL }()
+	})
 
 	rec := httptest.NewRecorder()
-	err := StreamOllamaChat(rec, ChatRequest{
+	err := api.stream(t.Context(), rec, ChatRequest{
 		Model:    "test-model",
 		Messages: []Message{{Role: "user", Content: "hi"}},
-	})
+	}, approved)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -182,20 +172,15 @@ func TestStreamOllamaChatNoTools(t *testing.T) {
 }
 
 func TestStreamOllamaChatOllamaServerError(t *testing.T) {
-	mock := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	api := mockChat(t, func(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "internal error", http.StatusInternalServerError)
-	}))
-	defer mock.Close()
-
-	originalURL := OllamaBaseURL
-	OllamaBaseURL = mock.URL
-	defer func() { OllamaBaseURL = originalURL }()
+	})
 
 	rec := httptest.NewRecorder()
-	err := StreamOllamaChat(rec, ChatRequest{
+	err := api.stream(t.Context(), rec, ChatRequest{
 		Model:    "test-model",
 		Messages: []Message{{Role: "user", Content: "hi"}},
-	})
+	}, approved)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -209,8 +194,8 @@ func TestStreamOllamaChatOllamaServerError(t *testing.T) {
 	if err := json.Unmarshal([]byte(lines[0]), &c); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(c.Content, "Error") {
-		t.Errorf("expected error content, got %q", c.Content)
+	if !strings.Contains(c.Error, "500") {
+		t.Errorf("expected error content, got %q", c.Error)
 	}
 	if !c.Done {
 		t.Error("expected done=true for error chunk")
@@ -220,7 +205,7 @@ func TestStreamOllamaChatOllamaServerError(t *testing.T) {
 func TestStreamOllamaChatMultipleToolCalls(t *testing.T) {
 	var callCount int
 
-	mock := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	api := mockChat(t, func(w http.ResponseWriter, r *http.Request) {
 		callCount++
 		body, _ := io.ReadAll(r.Body)
 		var req ollamaRequest
@@ -235,9 +220,11 @@ func TestStreamOllamaChatMultipleToolCalls(t *testing.T) {
 					Message: ollamaMessage{
 						ToolCalls: []ToolCall{
 							{ID: "c1", Function: ToolCallFunction{Index: 0, Name: "run_command", Arguments: args1}},
-							{ID: "c2", Function: ToolCallFunction{Index: 1, Name: "run_command", Arguments: args2}},
-						},
-					},
+						}},
+				}, {Message: ollamaMessage{ToolCalls: []ToolCall{
+					{ID: "c2", Function: ToolCallFunction{Index: 1, Name: "run_command", Arguments: args2}},
+				},
+				},
 					Done: true,
 				},
 			})
@@ -263,18 +250,13 @@ func TestStreamOllamaChatMultipleToolCalls(t *testing.T) {
 		}
 
 		t.Errorf("unexpected call #%d", callCount)
-	}))
-	defer mock.Close()
-
-	originalURL := OllamaBaseURL
-	OllamaBaseURL = mock.URL
-	defer func() { OllamaBaseURL = originalURL }()
+	})
 
 	rec := httptest.NewRecorder()
-	err := StreamOllamaChat(rec, ChatRequest{
+	err := api.stream(t.Context(), rec, ChatRequest{
 		Model:    "test-model",
 		Messages: []Message{{Role: "user", Content: "run two commands"}},
-	})
+	}, approved)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -295,7 +277,7 @@ func TestStreamOllamaChatMultipleToolCalls(t *testing.T) {
 func TestStreamOllamaChatToolFallback(t *testing.T) {
 	var callCount int
 
-	mock := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	api := mockChat(t, func(w http.ResponseWriter, r *http.Request) {
 		callCount++
 
 		if callCount == 1 {
@@ -308,18 +290,13 @@ func TestStreamOllamaChatToolFallback(t *testing.T) {
 			{Message: ollamaMessage{Content: "Hello without tools"}, Done: false},
 			{Message: ollamaMessage{Content: ""}, Done: true},
 		})
-	}))
-	defer mock.Close()
-
-	originalURL := OllamaBaseURL
-	OllamaBaseURL = mock.URL
-	defer func() { OllamaBaseURL = originalURL }()
+	})
 
 	rec := httptest.NewRecorder()
-	err := StreamOllamaChat(rec, ChatRequest{
+	err := api.stream(t.Context(), rec, ChatRequest{
 		Model:    "test-model",
 		Messages: []Message{{Role: "user", Content: "hi"}},
-	})
+	}, approved)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -334,5 +311,43 @@ func TestStreamOllamaChatToolFallback(t *testing.T) {
 	}
 	if !strings.Contains(body, "\"done\":true") {
 		t.Error("expected final done chunk")
+	}
+}
+
+func TestLastToolRoundRequestsPlainSummary(t *testing.T) {
+	rounds := 0
+	api := mockChat(t, func(w http.ResponseWriter, r *http.Request) {
+		var req ollamaRequest
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			t.Error(err)
+			return
+		}
+		rounds++
+		if rounds <= maxToolCalls {
+			if len(req.Tools) == 0 {
+				t.Error("missing tools before budget exhausted")
+			}
+			fmt.Fprintln(w, `{"message":{"tool_calls":[{"function":{"name":"run_command","arguments":{"command":"echo ok"}}}]},"done":true}`)
+			return
+		}
+		if req.Tools != nil {
+			t.Error("advertised tools after budget exhausted")
+		}
+		results := 0
+		for _, m := range req.Messages {
+			if m.Role == "tool" {
+				results++
+			}
+		}
+		if results != maxToolCalls {
+			t.Error("missing results", results)
+		}
+		fmt.Fprintln(w, `{"message":{"content":"summary"},"done":true}`)
+	})
+	api.Policy = approved
+	rec := httptest.NewRecorder()
+	api.HandleChat(rec, chatRequest("test"))
+	if rounds != maxToolCalls+1 || !strings.Contains(rec.Body.String(), "summary") {
+		t.Fatal(rounds, rec.Body.String())
 	}
 }

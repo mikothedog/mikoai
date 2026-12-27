@@ -4,17 +4,12 @@
   overflow-y: auto;
   overflow-x: hidden;
   padding: clamp(18px, 4vw, 34px) var(--gutter);
-  background-image:
-    linear-gradient(to right, var(--grid-line) 1px, transparent 1px),
-    linear-gradient(to bottom, var(--grid-line) 1px, transparent 1px);
-  background-size: 24px 24px;
   scrollbar-width: thin;
   scrollbar-color: var(--muted) transparent;
 }
 
 #messages,
-.empty-chat,
-#loading {
+.empty-chat {
   width: 100%;
   max-width: var(--column);
   margin-inline: auto;
@@ -48,18 +43,4 @@
   margin-top: 8px;
   color: var(--secondary);
   line-height: 1.5;
-}
-
-.empty-chat kbd {
-  display: inline-block;
-  padding: 0 5px;
-  border: 1px solid var(--border);
-  border-radius: 2px;
-  background: var(--surface-raised);
-  color: var(--foreground);
-  font: 12px / 1.4 var(--font-mono);
-}
-
-.hidden {
-  display: none !important;
 }

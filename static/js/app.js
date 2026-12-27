@@ -1,16 +1,27 @@
 let abortController = null;
 
+function notifyIfAway(failed) {
+  if ((document.hidden || !document.hasFocus()) && typeof notifyChat === 'function') {
+    notifyChat(failed);
+  }
+}
+
+function formatAnswer(el, content) {
+  el.dataset.content = content;
+  el.innerHTML = renderMarkdown(content);
+  renderMath(el);
+  addCodeCopyButtons(el);
+  addMessageActions(el);
+}
+
 function addMessage(role, content, model = '') {
   const el = document.createElement('div');
   el.className = 'message ' + role;
-  el.dataset.content = content;
-  if (role === 'assistant') {
-    el.dataset.speaker = model || 'Assistant';
-    el.innerHTML = renderMarkdown(content) || '\u200B';
-    renderMath(el);
-    addCodeCopyButtons(el);
-    addMessageActions(el);
+  if (role === 'assistant') el.dataset.speaker = model || 'Assistant';
+  if (role === 'assistant' && content) {
+    formatAnswer(el, content);
   } else {
+    el.dataset.content = content;
     el.textContent = content;
   }
   messagesEl.appendChild(el);
@@ -18,79 +29,62 @@ function addMessage(role, content, model = '') {
   return el;
 }
 
-function updateLastMessage(content, model) {
-  let last = messagesEl.lastElementChild;
-  if (!last || !last.classList.contains('assistant')) {
-    last = addMessage('assistant', '', model);
-  }
-  last.innerHTML = renderMarkdown(content) || '\u200B';
-  last.dataset.content = content;
-  renderMath(last);
-  addCodeCopyButtons(last);
-  addMessageActions(last);
-  if (nearBottom) scrollToBottomForce();
-}
-
+// Keep older messages visible without resending the full transcript.
 function collectMessages() {
   const messages = [];
-  document.querySelectorAll('.message').forEach(el => {
-    const role = el.classList.contains('user') ? 'user' : 'assistant';
-    messages.push({ role, content: el.dataset.content || el.textContent });
-  });
-  return messages;
+  let remaining = 256 * 1024;
+  for (let el = messagesEl.lastElementChild; el && messages.length < 41; el = el.previousElementSibling) {
+    if (el.dataset.skip) continue;
+    const content = el.dataset.content;
+    remaining -= content.length;
+    if (remaining < 0 && messages.length) break;
+    messages.push({ role: el.classList.contains('user') ? 'user' : 'assistant', content });
+  }
+  if (messages.at(-1)?.role === 'assistant') messages.pop();
+  return messages.reverse();
 }
 
-async function readStream(reader, decoder, onChunk) {
+async function readStream(reader, onText) {
+  const decoder = new TextDecoder();
   let buf = '';
-  let full = '';
-
   while (true) {
     const { done, value } = await reader.read();
-    if (done) break;
-
-    buf += decoder.decode(value, { stream: true });
+    buf += decoder.decode(value, { stream: !done });
     const lines = buf.split('\n');
-    buf = lines.pop() || '';
-
+    buf = done ? '' : lines.pop();
     for (const line of lines) {
       if (!line.trim()) continue;
-      try {
-        const chunk = JSON.parse(line);
-        full += chunk.content;
-        onChunk(full, chunk.done);
-        if (chunk.done) break;
-      } catch (_) {}
+      const chunk = JSON.parse(line);
+      if (chunk.error) throw new Error(chunk.error);
+      if (chunk.content) onText(chunk.content);
+      if (chunk.done) return;
     }
-  }
-
-  if (buf.trim()) {
-    try {
-      const chunk = JSON.parse(buf);
-      full += chunk.content;
-      onChunk(full, chunk.done);
-    } catch (_) {}
+    if (done) throw new Error('Incomplete response');
   }
 }
 
 async function sendMessage(content) {
-  if (!content.trim()) return;
-  const { query } = parseModeFromQuery(content);
-  content = query;
-  if (!content.trim()) return;
+  if (abortController) return;
+  const { query, mode } = parseModeFromQuery(content);
+  if (!query.trim()) return;
+  if (mode) setModel(selectModelForMode(mode, availableModels));
   const model = currentModel;
-  if (!model) {
-    updateLastMessage('Error: no Ollama model available. Run `ollama pull <model>` first.');
-    return;
-  }
+  if (!model) return;
 
-  if (abortController) abortController.abort();
   abortController = new AbortController();
-
-  addMessage('user', content);
+  const user = addMessage('user', query);
   inputEl.value = '';
   inputEl.style.height = 'auto';
-  setLoading(true);
   toggleInput(true);
+  let answer;
+  let frame;
+  let pending = '';
+  const paint = () => {
+    frame = null;
+    answer.firstChild.appendData(pending);
+    pending = '';
+    if (nearBottom) scrollToBottomForce();
+  };
 
   try {
     const res = await fetch('/api/chat', {
@@ -99,28 +93,36 @@ async function sendMessage(content) {
       body: JSON.stringify({ model, messages: collectMessages() }),
       signal: abortController.signal,
     });
-
-    if (!res.ok) {
-      const text = await res.text();
-      throw new Error(text || 'Request failed');
-    }
-
-    const reader = res.body.getReader();
-    const decoder = new TextDecoder();
-
-    await readStream(reader, decoder, (full) => {
-      updateLastMessage(full, model);
+    if (!res.ok) throw new Error((await res.text()).trim() || 'Request failed');
+    await readStream(res.body.getReader(), text => {
+      if (!answer) {
+        answer = addMessage('assistant', '', model);
+        answer.appendChild(document.createTextNode(''));
+      }
+      pending += text;
+      if (!frame) frame = requestAnimationFrame(paint);
     });
+    if (!answer) throw new Error('Empty response');
+    formatAnswer(answer, answer.textContent + pending);
+    notifyIfAway(false);
   } catch (err) {
-    if (err.name !== 'AbortError') {
-      updateLastMessage('Error: ' + err.message, model);
+    user.dataset.skip = 'true';
+    if (answer) {
+      answer.dataset.skip = 'true';
+      answer.textContent += pending;
     }
+    if (err.name !== 'AbortError') {
+      const error = addMessage('error', 'Error: ' + err.message);
+      error.dataset.skip = 'true';
+      notifyIfAway(true);
+    }
+  } finally {
+    if (frame) cancelAnimationFrame(frame);
+    abortController = null;
+    toggleInput(false);
+    if (nearBottom) scrollToBottomForce();
+    inputEl.focus();
   }
-
-  setLoading(false);
-  toggleInput(false);
-  inputEl.focus();
-  abortController = null;
 }
 
 inputEl.addEventListener('input', () => {
@@ -136,6 +138,7 @@ inputEl.addEventListener('keydown', (e) => {
 });
 
 sendBtn.addEventListener('click', () => {
+  if (abortController) return abortController.abort();
   sendMessage(inputEl.value);
 });
 
@@ -185,13 +188,12 @@ const preferredModel = params.get('model') || '';
 const { query: initialQuery, mode: initialMode } = parseModeFromQuery(rawQuery);
 
 setupDropdown();
-loadModels(initialMode, preferredModel);
-
-window.addEventListener('beforeunload', () => {
-  navigator.sendBeacon('/api/shutdown');
+if (rawQuery) history.replaceState(null, '', '/');
+inputEl.disabled = true;
+loadModels(initialMode, preferredModel).then(() => {
+  inputEl.disabled = false;
+  sendBtn.disabled = !currentModel;
+  if (currentModel && initialQuery) return sendMessage(initialQuery);
+  if (initialQuery) inputEl.value = initialQuery;
+  inputEl.focus();
 });
-
-if (initialQuery) {
-  setTimeout(() => sendMessage(initialQuery), STREAM_INIT_DELAY);
-  history.replaceState(null, '', '/');
-}

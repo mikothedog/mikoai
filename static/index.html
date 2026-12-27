@@ -14,24 +14,22 @@
 <link rel="stylesheet" href="/css/components/code-block.css">
 <link rel="stylesheet" href="/css/components/message-actions.css">
 <link rel="stylesheet" href="/css/components/input.css">
-<link rel="stylesheet" href="/css/components/loading.css">
 </head>
 <body>
 <div id="app">
   <header>
     <h1>zen-ai<span aria-hidden="true">.</span></h1>
     <div id="model-select" class="dropdown">
-      <button class="dropdown-toggle" type="button">Select model…</button>
-      <ul class="dropdown-menu"></ul>
+      <button class="dropdown-toggle" type="button" aria-expanded="false" aria-controls="model-list">Select model…</button>
+      <ul id="model-list" class="dropdown-menu"></ul>
     </div>
   </header>
-  <main id="chat">
+  <main id="chat" aria-busy="false">
     <div id="messages"></div>
     <section class="empty-chat" aria-labelledby="empty-title">
       <h2 id="empty-title">Start a conversation</h2>
-      <p>Start a message with <kbd>!</kbd> to search the web.</p>
+      <p>Supported models can search the web. Local actions require approval.</p>
     </section>
-    <div id="loading" class="hidden" role="status">Generating response<span class="loading-sweep" aria-hidden="true"></span></div>
   </main>
   <footer>
     <div class="composer">
@@ -40,8 +38,6 @@
     </div>
   </footer>
 </div>
-<script src="/katex/katex.min.js"></script>
-<script src="/katex/auto-render.min.js"></script>
 <script src="/js/constants.js"></script>
 <script src="/js/dom.js"></script>
 <script src="/js/clipboard.js"></script>

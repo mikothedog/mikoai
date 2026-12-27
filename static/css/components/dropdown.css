@@ -74,6 +74,22 @@
   border-color: var(--accent);
 }
 
-.dropdown-menu li:hover {
+.dropdown-menu li:not(.active):hover {
   background: var(--surface-raised);
+}
+
+.dropdown-menu li:has(button) {
+  padding: 0;
+}
+
+.dropdown-menu button {
+  display: block;
+  width: 100%;
+  padding: 8px 10px;
+  text-align: left;
+  background: none;
+  color: inherit;
+  border: 0;
+  font: inherit;
+  cursor: pointer;
 }

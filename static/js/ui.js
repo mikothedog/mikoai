@@ -51,8 +51,29 @@ function addMessageActions(el) {
   el.appendChild(actions);
 }
 
-function renderMath(el) {
-  if (typeof renderMathInElement !== 'function') return;
+let mathReady;
+
+function loadScript(src) {
+  return new Promise((resolve, reject) => {
+    const script = document.createElement('script');
+    script.src = src;
+    script.onload = resolve;
+    script.onerror = reject;
+    document.head.appendChild(script);
+  });
+}
+
+async function renderMath(el) {
+  if (typeof renderMathInElement !== 'function') {
+    if (!/\$|\\[([]/.test(el.textContent)) return;
+    try {
+      mathReady ??= loadScript('/katex/katex.min.js').then(() => loadScript('/katex/auto-render.min.js'));
+      await mathReady;
+    } catch {
+      mathReady = null;
+      return;
+    }
+  }
   try {
     renderMathInElement(el, {
       delimiters: [
@@ -62,26 +83,42 @@ function renderMath(el) {
         { left: '\\(', right: '\\)', display: false },
       ],
       ignoredTags: ['pre', 'code'],
+      maxSize: 20,
     });
   } catch (_) {}
+}
+
+function closeDropdown() {
+  dropdownMenu.classList.remove('open');
+  dropdownToggle.setAttribute('aria-expanded', 'false');
 }
 
 function setupDropdown() {
   dropdownToggle.addEventListener('click', (e) => {
     e.stopPropagation();
-    dropdownMenu.classList.toggle('open');
+    const open = dropdownMenu.classList.toggle('open');
+    dropdownToggle.setAttribute('aria-expanded', String(open));
+    if (open) dropdownMenu.querySelector('button')?.focus();
   });
-
-  document.addEventListener('click', () => {
-    dropdownMenu.classList.remove('open');
+  dropdownMenu.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      closeDropdown();
+      dropdownToggle.focus();
+    }
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      const items = [...dropdownMenu.querySelectorAll('button')];
+      const step = e.key === 'ArrowDown' ? 1 : -1;
+      items[(items.indexOf(e.target) + step + items.length) % items.length]?.focus();
+    }
   });
-}
-
-function setLoading(show) {
-  loadingEl.classList.toggle('hidden', !show);
+  document.addEventListener('click', closeDropdown);
 }
 
 function toggleInput(disabled) {
+  chatContainer.setAttribute('aria-busy', String(disabled));
   inputEl.disabled = disabled;
-  sendBtn.disabled = disabled;
+  dropdownToggle.disabled = disabled;
+  sendBtn.disabled = !disabled && !currentModel;
+  sendBtn.textContent = disabled ? 'Stop' : 'Send';
 }

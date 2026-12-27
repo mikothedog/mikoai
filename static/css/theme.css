@@ -55,7 +55,12 @@ button {
 }
 
 #app {
+  overflow: clip;
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
   height: 100%;
+  background-image:
+    linear-gradient(to right, var(--grid-line) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--grid-line) 1px, transparent 1px);
+  background-size: 24px 24px;
 }

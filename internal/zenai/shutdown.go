@@ -2,25 +2,16 @@ package zenai
 
 import (
 	"context"
-	"log"
 	"net/http"
-	"os"
-	"os/signal"
-	"syscall"
 )
 
-func Shutdown(srv *http.Server) {
-	log.Println("Shutting down...")
-	UnloadOllamaModel(ActiveModel)
+func (api *API) Shutdown(srv *http.Server) {
 	ctx, cancel := context.WithTimeout(context.Background(), ServerShutdownWait)
 	defer cancel()
-	srv.Shutdown(ctx)
-}
-
-func HandleSignals(srv *http.Server) {
-	sigint := make(chan os.Signal, 1)
-	signal.Notify(sigint, os.Interrupt, syscall.SIGTERM)
-	<-sigint
-	Shutdown(srv)
-	os.Exit(0)
+	if err := srv.Shutdown(ctx); err != nil {
+		srv.Close()
+	}
+	if model := api.active.Load(); model != nil {
+		api.unloadModel(ctx, *model)
+	}
 }

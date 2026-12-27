@@ -1,7 +1,10 @@
 package main
 
 import (
+	"context"
 	"embed"
+	"flag"
+	"fmt"
 	"io/fs"
 	"log"
 	"net"
@@ -9,7 +12,10 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
+	"os/signal"
+	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"zen-ai/internal/zenai"
@@ -17,74 +23,107 @@ import (
 	"github.com/webview/webview_go"
 )
 
-//go:embed static
+//go:embed static/index.html static/css static/js static/katex/*.js static/katex/*.css static/katex/fonts/*.woff2 static/katex/LICENSE
 var staticFiles embed.FS
 
-const (
-	webviewWidth  = 900
-	webviewHeight = 700
-)
+const address = "127.0.0.1:" + zenai.DefaultPort
+
+func handler(api *zenai.API) http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /api/models", api.HandleModels)
+	mux.HandleFunc("POST /api/chat", api.HandleChat)
+	mux.HandleFunc("GET /css/desktop-theme.css", zenai.ThemeStylesheet())
+	assets, _ := fs.Sub(staticFiles, "static")
+	mux.Handle("GET /", http.FileServer(http.FS(assets)))
+	protected := http.NewCrossOriginProtection().Handler(mux)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Host != address {
+			http.Error(w, "unexpected host", 403)
+			return
+		}
+		w.Header().Set("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'")
+		protected.ServeHTTP(w, r)
+	})
+}
+
+func approve(ctx context.Context, name, value string) bool {
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+	defer cancel()
+	prompt := fmt.Sprintf("Allow %s once? Output will be sent to the model.\n\n%s", name, strconv.QuoteToASCII(value))
+	return exec.CommandContext(ctx, "zenity", "--question", "--no-markup", "--default-cancel", "--title=zen-ai", "--text="+prompt).Run() == nil
+}
+
+func notify(failed bool) {
+	text := "Response ready"
+	if failed {
+		text = "An error occurred"
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	exec.CommandContext(ctx, "notify-send", "--app-name=zen-ai", "zen-ai", text).Run()
+}
+
+func openURL(raw string) {
+	u, err := url.Parse(raw)
+	if err != nil || u.Hostname() == "" || (u.Scheme != "https" && u.Scheme != "http") {
+		return
+	}
+	exec.Command("xdg-open", u.String()).Run()
+}
 
 func main() {
-	mux := http.NewServeMux()
-	mux.HandleFunc("/api/models", zenai.HandleModels)
-	mux.HandleFunc("/api/chat", zenai.HandleChat)
-	mux.HandleFunc("/api/shutdown", zenai.HandleShutdown)
-	mux.HandleFunc("GET /css/desktop-theme.css", zenai.ThemeStylesheet())
-
-	staticFS, _ := fs.Sub(staticFiles, "static")
-	mux.Handle("/", http.FileServer(http.FS(staticFS)))
-
-	ln, err := net.Listen("tcp", "127.0.0.1:"+zenai.DefaultPort)
+	list := flag.Bool("list-models", false, "print installed local Ollama models and exit")
+	model := flag.String("model", "", "preferred Ollama model")
+	noTools := flag.Bool("no-tools", false, "disable automatic web search and local tools")
+	flag.Parse()
+	api := &zenai.API{}
+	if *list {
+		models, err := api.LocalModels(context.Background())
+		if err != nil {
+			log.Fatal(err)
+		}
+		for _, m := range models {
+			fmt.Println(m.Name)
+		}
+		return
+	}
+	if !*noTools {
+		api.Policy.AutoSearch = true
+		if _, err := exec.LookPath("zenity"); err == nil {
+			api.Policy.Approve = approve
+		}
+	}
+	ln, err := net.Listen("tcp", address)
 	if err != nil {
-		log.Fatal("zen-ai is already running")
+		log.Fatal(err)
 	}
-
+	ctx, cancel := context.WithCancel(context.Background())
 	srv := &http.Server{
-		Addr:    ":" + zenai.DefaultPort,
-		Handler: mux,
+		Handler:           handler(api),
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       15 * time.Second,
+		WriteTimeout:      11 * time.Minute,
+		IdleTimeout:       30 * time.Second,
+		BaseContext:       func(net.Listener) context.Context { return ctx },
 	}
-
 	go func() {
 		if err := srv.Serve(ln); err != nil && err != http.ErrServerClosed {
 			log.Fatal(err)
 		}
 	}()
-
-	go zenai.HandleSignals(srv)
-
-	time.Sleep(zenai.ServerStartDelay)
-
-	args := os.Args[1:]
-	model := ""
-	query := ""
-	if len(args) > 0 && args[0] == "--model" {
-		if len(args) < 2 {
-			log.Fatal("--model requires a model name")
-		}
-		model = args[1]
-		args = args[2:]
-	}
-	query = strings.Join(args, " ")
-
-	target := "http://localhost:" + zenai.DefaultPort
 	params := url.Values{}
-	if model != "" {
-		params.Set("model", model)
+	if *model != "" {
+		params.Set("model", *model)
 	}
-	if query != "" {
+	if query := strings.Join(flag.Args(), " "); query != "" {
 		params.Set("q", query)
 	}
-	if len(params) > 0 {
-		target += "/?" + params.Encode()
-	}
-
+	target := url.URL{Scheme: "http", Host: address, Path: "/", RawQuery: params.Encode()}
 	w := webview.New(false)
 	w.SetTitle("zen-ai")
-	w.SetSize(webviewWidth, webviewHeight, webview.HintNone)
-	w.Bind("openURL", func(url string) {
-		exec.Command("xdg-open", url).Start()
-	})
+	w.SetSize(900, 700, webview.HintNone)
+	w.Bind("openURL", func(raw string) { go openURL(raw) })
+	w.Bind("notifyChat", func(failed bool) { go notify(failed) })
 	stopThemeReloads := zenai.ListenForThemeReloads(func() {
 		w.Dispatch(func() {
 			w.Eval(`{
@@ -93,10 +132,23 @@ func main() {
 			}`)
 		})
 	})
-	w.Navigate(target)
+	signals := make(chan os.Signal, 1)
+	signal.Notify(signals, os.Interrupt, syscall.SIGTERM)
+	stopped := make(chan struct{})
+	go func() {
+		defer close(stopped)
+		select {
+		case <-signals:
+			w.Terminate()
+		case <-ctx.Done():
+		}
+	}()
+	w.Navigate(target.String())
 	w.Run()
+	signal.Stop(signals)
+	cancel()
+	<-stopped
 	stopThemeReloads()
 	w.Destroy()
-
-	zenai.Shutdown(srv)
+	api.Shutdown(srv)
 }

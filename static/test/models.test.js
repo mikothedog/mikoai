@@ -97,8 +97,8 @@ describe('resolveModel', () => {
     assert.equal(window.resolveModel(models, 'think', 'qwen2.5-coder:14b'), 'qwen2.5-coder:14b');
   });
 
-  it('should fall back to preferredMode when preferredModel not in list', () => {
-    assert.equal(window.resolveModel(models, 'think', 'nonexistent:latest'), 'deepseek-r1:14b');
+  it('should not substitute another model for an unavailable explicit choice', () => {
+    assert.equal(window.resolveModel(models, 'think', 'nonexistent:latest'), '');
   });
 
   it('should fall back to preferredMode when preferredModel is empty', () => {

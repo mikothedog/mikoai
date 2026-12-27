@@ -1,3 +1,4 @@
+let availableModels = [];
 let currentModel = '';
 
 function classifyModel(name) {
@@ -28,15 +29,15 @@ function setModel(name) {
   dropdownMenu.querySelectorAll('li').forEach(li => {
     li.classList.toggle('active', li.dataset.model === name);
   });
-  dropdownMenu.classList.remove('open');
+  closeDropdown();
   sendBtn.disabled = !name || inputEl.disabled;
 }
 
 function resolveModel(models, preferredMode, preferredModel) {
-  if (preferredModel && models.some(m => m.name === preferredModel)) {
-    return preferredModel;
-  }
-  return selectModelForMode(preferredMode, models);
+  if (!preferredModel) return selectModelForMode(preferredMode, models);
+  if (models.some(m => m.name === preferredModel)) return preferredModel;
+  const latest = preferredModel + ':latest';
+  return models.some(m => m.name === latest) ? latest : '';
 }
 
 async function loadModels(preferredMode, preferredModel) {
@@ -44,6 +45,7 @@ async function loadModels(preferredMode, preferredModel) {
     const res = await fetch('/api/models');
     if (!res.ok) throw new Error('Failed to fetch models');
     const models = await res.json();
+    availableModels = models;
     dropdownMenu.innerHTML = '';
     if (models.length === 0) {
       const li = document.createElement('li');
@@ -51,18 +53,28 @@ async function loadModels(preferredMode, preferredModel) {
       li.dataset.model = '';
       dropdownMenu.appendChild(li);
       setModel('');
+      notifyIfAway(true);
       return;
     }
     models.forEach(m => {
       const li = document.createElement('li');
-      li.textContent = m.name;
+      const button = document.createElement('button');
+      button.textContent = m.name;
+      button.addEventListener('click', () => {
+        setModel(m.name);
+        inputEl.focus();
+      });
+      li.appendChild(button);
       li.dataset.model = m.name;
-      li.addEventListener('click', () => setModel(m.name));
       dropdownMenu.appendChild(li);
     });
     setModel(resolveModel(models, preferredMode, preferredModel));
+    if (!currentModel) {
+      dropdownToggle.textContent = 'Choose a local model';
+      notifyIfAway(true);
+    }
   } catch (e) {
-    console.error('Failed to load models:', e);
+    notifyIfAway(true);
     const li = document.createElement('li');
     li.textContent = 'Error loading models';
     li.dataset.model = '';
@@ -70,5 +82,3 @@ async function loadModels(preferredMode, preferredModel) {
     setModel('');
   }
 }
-
-

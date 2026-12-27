@@ -184,3 +184,8 @@ describe('renderMath', () => {
     window.renderMathInElement = orig;
   });
 });
+
+it('keeps unsupported schemes and malformed destinations as text', () => {
+  assert.ok(!window.renderMarkdown('[local](file:///tmp/example)').includes('<a '));
+  assert.ok(!window.renderMarkdown('[malformed](https://example.org/" bad)').includes('<a '));
+});

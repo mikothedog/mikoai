@@ -4,3 +4,19 @@
 .vscode/
 *.swp
 *.swo
+
+# Local settings and credentials
+.env
+.env.*
+!.env.example
+.aws/
+.codex/
+.agents/
+*.pem
+*.key
+
+# Local reports
+*.log
+coverage/
+coverage.out
+/MODEL-REPORT.md
