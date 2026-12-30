@@ -41,6 +41,10 @@ while IFS= read -r line; do
 done < "data/$app_id.desktop" > "$desktop"
 
 echo "Installed. Open MikoAI from your applications menu or run $bin"
+if [[ -d "$data_home/$app_id" && ! -s "${XDG_CONFIG_HOME:-$HOME/.config}/mikoai/preferred-model" ]]; then
+  echo "Your old browser preference won't carry over. Open MikoAI without a prompt"
+  echo "and reselect your model once, or use --model for each command-line prompt."
+fi
 if ! models=$("$bin" --list-models 2>/dev/null); then
   echo "Start Ollama with 'ollama serve' before opening MikoAI."
 elif [[ -z $models ]]; then

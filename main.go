@@ -140,7 +140,11 @@ func main() {
 	const origin = "http://" + address
 	w := webview.New(false)
 	// Only the app document receives the per-launch API credential.
-	w.Init(fmt.Sprintf(`if (location.origin === %q && window === window.top) window.mikoSession = %q;`, origin, session))
+	w.Init(fmt.Sprintf(`if (location.origin === %q && window === window.top) {
+ window.mikoSession = %q;
+ window.mikoPreferredModel = %q;
+}`, origin, session, mikoai.LoadModelPreference()))
+	w.Bind("saveModelPreference", mikoai.SaveModelPreference)
 	w.SetTitle("MikoAI")
 	w.SetSize(900, 700, webview.HintNone)
 	w.Bind("openURL", func(raw string) { go openURL(raw) })

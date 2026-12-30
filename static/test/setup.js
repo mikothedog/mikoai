@@ -20,6 +20,7 @@ export function createTestEnv() {
   contexts.set(window, dom.getInternalVMContext());
   window.fetch = async () => ({ ok: true, json: async () => [{ name: 'local' }] });
   window.TextDecoder = TextDecoder;
+  window.saveModelPreference = async () => {};
   const document = window.document;
 
   const { navigator } = window;

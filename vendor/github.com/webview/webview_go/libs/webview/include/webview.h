@@ -1255,7 +1255,11 @@ public:
     }
     webkit_dmabuf::apply_webkit_dmabuf_workaround();
     // Initialize webview widget
-    m_webview = webkit_web_view_new();
+    // MikoAI keeps browser storage in memory for the lifetime of this window.
+    WebKitWebContext *context = webkit_web_context_new_ephemeral();
+    webkit_web_context_set_cache_model(context, WEBKIT_CACHE_MODEL_DOCUMENT_VIEWER);
+    m_webview = webkit_web_view_new_with_context(context);
+    g_object_unref(context);
     WebKitUserContentManager *manager =
         webkit_web_view_get_user_content_manager(WEBKIT_WEB_VIEW(m_webview));
     g_signal_connect(manager, "script-message-received::external",

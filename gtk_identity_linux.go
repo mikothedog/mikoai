@@ -6,6 +6,8 @@ package main
 
 static void set_program_name(void) {
 	g_set_prgname("io.github.mikothedog.mikoai");
+	// Keep Mesa's shader cache off disk for this app and its WebKit children.
+	g_setenv("MESA_SHADER_CACHE_DISABLE", "true", TRUE);
 }
 */
 import "C"

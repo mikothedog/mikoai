@@ -200,11 +200,15 @@ test('an unavailable explicit model keeps the prompt unsent', async t => {
 test('startup remembers a dropdown choice and falls back if it disappears', async t => {
   const { window: w } = setup(t);
   let models = [{ name: 'general' }, { name: 'coder' }];
+  const saved = [];
+  w.saveModelPreference = async name => { saved.push(name); };
   w.fetch = async () => new Response(JSON.stringify(models));
   evalJS(w);
   await tick();
   assert.equal(w.dropdownToggle.textContent, 'general');
   w.dropdownMenu.querySelectorAll('button')[1].click();
+  assert.deepEqual(saved, ['coder']);
+  assert.equal(w.localStorage.length, 0);
   await w.loadModels();
   assert.equal(w.dropdownToggle.textContent, 'coder');
   await w.loadModels('ask');
@@ -216,4 +220,13 @@ test('startup remembers a dropdown choice and falls back if it disappears', asyn
   models = [{ name: 'replacement' }];
   await w.loadModels();
   assert.equal(w.dropdownToggle.textContent, 'replacement');
+});
+
+test('startup loads the model preference supplied by Go', async t => {
+  const { window: w } = setup(t);
+  w.mikoPreferredModel = 'saved';
+  w.fetch = async () => new Response('[{"name":"general"},{"name":"saved"}]');
+  evalJS(w);
+  await tick();
+  assert.equal(w.dropdownToggle.textContent, 'saved');
 });

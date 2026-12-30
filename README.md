@@ -38,6 +38,12 @@ a model with `ollama pull llama3.2`, then open MikoAI.
 
 Run `git pull --ff-only` and `./install.sh` again from your checkout.
 
+**Upgrading from a version that saved the model in browser storage?**
+Open MikoAI without a prompt and select your preferred model once in the
+dropdown. The new window cannot read the old browser preference. Until you
+select a model, command-line prompts may go to a different local model.
+Use `--model` to choose one explicitly for a single launch.
+
 ## Usage
 
 Select a model in the dropdown to make it the default. If it disappears,
@@ -61,6 +67,13 @@ are `io.github.mikothedog.mikoai`. Links open with `xdg-open`.
 When the window is unfocused, MikoAI uses notify-send (libnotify) to report
 “Response ready” or “An error occurred”. Notifications contain no chat text.
 Stop cancels generation silently. Markdown and math render when a reply finishes.
+
+MikoAI uses temporary, in-memory browser storage. Chat text, web results,
+cookies and browser cache are discarded when the window closes. Your chosen
+model is saved in `~/.config/mikoai/preferred-model` beside the optional API key
+(or under `XDG_CONFIG_HOME`). Mesa's disk shader cache is disabled for the app
+and its WebKit processes. No chat history is saved by MikoAI. Ollama,
+external browsers and tools you approve can manage their own files.
 
 ## Search and tools
 
@@ -165,7 +178,10 @@ JavaScript syntax checks and desktop entry validation.
 
 Keep `go.sum`, `vendor/` and `package-lock.json` in Git. The vendored
 `webview_go/webview.go` pkg-config directive uses WebKitGTK 4.1 instead of
-upstream's 4.0. Reapply that change after regenerating the vendor tree.
+upstream's 4.0. The vendored GTK backend also creates an ephemeral WebKit
+context with the document viewer cache model. Reapply both changes after
+regenerating the vendor tree to preserve temporary browser storage. Keep the
+customization comment in `webview.cc` so Cgo rebuilds the changed backend.
 The KaTeX test checks the bundled scripts, WOFF2 fonts, CSS and license
 against the locked npm package. Update both copies together.
 
