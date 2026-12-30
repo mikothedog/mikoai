@@ -4,9 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"mime"
 	"net/http"
 	"slices"
+	"strings"
 	"sync/atomic"
 	"time"
 )
@@ -39,11 +41,20 @@ func (api *API) HandleChat(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req ChatRequest
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 2<<20)).Decode(&req); err != nil ||
+	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 2<<20))
+	if decoder.Decode(&req) != nil || decoder.Decode(new(any)) != io.EOF ||
 		req.Model == "" || cloudName(req.Model) ||
 		len(req.Messages) == 0 || req.Messages[len(req.Messages)-1].Role != "user" {
 		http.Error(w, "invalid chat request", 400)
 		return
+	}
+	// Only the server may introduce tool calls and results.
+	for _, msg := range req.Messages {
+		if (msg.Role != "user" && msg.Role != "assistant") || strings.TrimSpace(msg.Content) == "" ||
+			msg.ToolCalls != nil || msg.ToolName != "" || msg.ToolCallID != "" {
+			http.Error(w, "invalid chat message", http.StatusBadRequest)
+			return
+		}
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Minute)
 	defer cancel()

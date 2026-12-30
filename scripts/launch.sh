@@ -2,7 +2,7 @@
 set -e
 
 if pgrep -x rofi > /dev/null 2>&1; then
-  pkill rofi
+  pkill -x rofi
   exit 0
 fi
 

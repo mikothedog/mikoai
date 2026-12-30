@@ -11,7 +11,7 @@ import (
 )
 
 func TestRoutes(t *testing.T) {
-	h := handler(&zenai.API{})
+	h := handler(&zenai.API{}, "test-session")
 	for _, tc := range []struct {
 		method, path string
 		status       int
@@ -20,6 +20,7 @@ func TestRoutes(t *testing.T) {
 		{"GET", "/test/setup.js", 404}, {"POST", "/api/shutdown", 405}, {"POST", "/api/chat", 415},
 	} {
 		r := httptest.NewRequest(tc.method, "http://"+address+tc.path, nil)
+		r.Header.Set("X-Zen-Session", "test-session")
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, r)
 		if w.Code != tc.status {
@@ -29,6 +30,7 @@ func TestRoutes(t *testing.T) {
 	for _, host := range []string{address, "invalid.test"} {
 		r := httptest.NewRequest("POST", "http://"+host+"/api/chat", nil)
 		r.Header.Set("Origin", "https://other.test")
+		r.Header.Set("X-Zen-Session", "test-session")
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, r)
 		if w.Code != 403 {
@@ -61,5 +63,20 @@ func TestDesktopCommands(t *testing.T) {
 	data, _ = os.ReadFile(log)
 	if !strings.Contains(string(data), "--default-cancel") || !strings.Contains(string(data), "/tmp/example") {
 		t.Fatal(string(data))
+	}
+}
+
+func TestAPIRequiresSession(t *testing.T) {
+	h := handler(&zenai.API{}, "test-session")
+	for method, path := range map[string]string{"GET": "/api/models", "POST": "/api/chat"} {
+		for _, value := range []string{"", "wrong"} {
+			r := httptest.NewRequest(method, "http://"+address+path, nil)
+			r.Header.Set("X-Zen-Session", value)
+			w := httptest.NewRecorder()
+			h.ServeHTTP(w, r)
+			if w.Code != 403 || w.Header().Get("Cache-Control") != "no-store" {
+				t.Errorf("%s: %d, %v", path, w.Code, w.Header())
+			}
+		}
 	}
 }

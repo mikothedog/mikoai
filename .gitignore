@@ -20,3 +20,19 @@
 coverage/
 coverage.out
 /MODEL-REPORT.md
+
+# Local builds, diagnostics and editor backups
+/dist/
+/bin/
+*.test
+*.prof
+*.bak
+*~
+.DS_Store
+
+# Local credentials and signing material
+.npmrc
+*.p12
+*.pfx
+*.crt
+*.cer

@@ -2,6 +2,7 @@ package zenai
 
 import (
 	"fmt"
+	"net/http/httptest"
 	"strings"
 	"testing"
 )
@@ -122,5 +123,18 @@ func TestLiveSearchGeneric(t *testing.T) {
 	t.Logf("Search (%d chars):\n%s", len(result), result)
 	if len(result) < 50 {
 		t.Fatal("too short, DDG might have blocked")
+	}
+}
+
+func TestSearchRedirects(t *testing.T) {
+	for target, allowed := range map[string]bool{
+		"https://html.duckduckgo.com/html/": true,
+		"http://html.duckduckgo.com/":       false,
+		"https://other.test/":               false,
+	} {
+		req := httptest.NewRequest("GET", target, nil)
+		if err := ddgClient.CheckRedirect(req, nil); (err == nil) != allowed {
+			t.Errorf("%s: unexpected redirect decision %v", target, err)
+		}
 	}
 }

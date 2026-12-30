@@ -5,6 +5,8 @@ function escapeHtml(text) {
 }
 
 function renderMarkdown(text) {
+  // Reserve NUL for internal placeholders so model text cannot replay a block.
+  text = text.replaceAll('\x00', '\uFFFD');
   const codeBlocks = [];
   let idx = 0;
   let html = text.replace(/```(\w*)\n?([\s\S]*?)```/g, (_, lang, code) => {
@@ -32,7 +34,7 @@ function renderMarkdown(text) {
   html = html.replace(/^[-*+] +(.+)$/gm, '<li>$1</li>');
   html = html.replace(/((?:<li>.*<\/li>\n?)+)/g, '<ul>$1</ul>');
 
-  html = html.replace(/\[(.+?)\]\((https?:\/\/[^\s"<>\x00)]+)\)/gi, '<a href="$2" target="_blank" class="external-link">$1</a>');
+  html = html.replace(/\[(.+?)\]\((https?:\/\/[^\s"<>\x00)]+)\)/gi, '<a href="$2" target="_blank" rel="noopener noreferrer" class="external-link">$1</a>');
 
   html = html.replace(/^\|.+\|\n\|[\s|:-]+\|\n(?:\|.+\|\n?)*/gm, (block) => {
     const lines = block.trim().split('\n');

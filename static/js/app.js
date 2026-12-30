@@ -89,7 +89,7 @@ async function sendMessage(content) {
   try {
     const res = await fetch('/api/chat', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...sessionHeaders },
       body: JSON.stringify({ model, messages: collectMessages() }),
       signal: abortController.signal,
     });
@@ -131,7 +131,7 @@ inputEl.addEventListener('input', () => {
 });
 
 inputEl.addEventListener('keydown', (e) => {
-  if (e.key === 'Enter' && !e.shiftKey) {
+  if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
     e.preventDefault();
     sendMessage(inputEl.value);
   }
@@ -177,18 +177,19 @@ document.addEventListener('click', (e) => {
     if (typeof openURL === 'function') {
       openURL(link.href);
     } else {
-      window.open(link.href, '_blank');
+      window.open(link.href, '_blank', 'noopener,noreferrer');
     }
   }
 });
 
-const params = new URLSearchParams(window.location.search);
+const sessionHeaders = { 'X-Zen-Session': window.zenSession };
+const params = new URLSearchParams(window.location.hash.slice(1));
 const rawQuery = params.get('q') || '';
 const preferredModel = params.get('model') || '';
 const { query: initialQuery, mode: initialMode } = parseModeFromQuery(rawQuery);
 
 setupDropdown();
-if (rawQuery) history.replaceState(null, '', '/');
+if (window.location.hash) history.replaceState(null, '', '/');
 inputEl.disabled = true;
 loadModels(initialMode, preferredModel).then(() => {
   inputEl.disabled = false;

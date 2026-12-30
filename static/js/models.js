@@ -42,7 +42,7 @@ function resolveModel(models, preferredMode, preferredModel) {
 
 async function loadModels(preferredMode, preferredModel) {
   try {
-    const res = await fetch('/api/models');
+    const res = await fetch('/api/models', { headers: sessionHeaders });
     if (!res.ok) throw new Error('Failed to fetch models');
     const models = await res.json();
     availableModels = models;

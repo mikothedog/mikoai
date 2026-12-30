@@ -15,6 +15,9 @@ import (
 var ddgClient = &http.Client{
 	Timeout: 10 * time.Second,
 	CheckRedirect: func(req *http.Request, via []*http.Request) error {
+		if req.URL.Scheme != "https" || (req.URL.Host != "html.duckduckgo.com" && req.URL.Host != "duckduckgo.com") {
+			return fmt.Errorf("unexpected search redirect")
+		}
 		if len(via) >= 3 {
 			return fmt.Errorf("too many redirects")
 		}
@@ -49,7 +52,7 @@ func search(ctx context.Context, query string) (string, error) {
 
 	resp, err := ddgClient.Do(req)
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("web search request failed")
 	}
 	defer resp.Body.Close()
 
@@ -73,13 +76,10 @@ func formatResults(query, html string) string {
 		return ""
 	}
 
-	titles := titleRe.FindAllStringSubmatch(html, -1)
-	snippets := snippetRe.FindAllStringSubmatch(html, -1)
+	titles := titleRe.FindAllStringSubmatch(html, 5)
+	snippets := snippetRe.FindAllStringSubmatch(html, 5)
 
 	n := len(titles)
-	if n > 5 {
-		n = 5
-	}
 	if n == 0 {
 		return ""
 	}

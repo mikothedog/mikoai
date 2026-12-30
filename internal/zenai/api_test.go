@@ -243,7 +243,11 @@ func TestAutomaticSearchRoundTrip(t *testing.T) {
 
 func TestBadInputAndModelErrors(t *testing.T) {
 	api := mockOllama(t, func(w http.ResponseWriter, r *http.Request) { http.Error(w, "offline", 503) })
-	for _, payload := range []string{"bad", `{}`, `{"model":"x:cloud","messages":[{"role":"user"}]}`, `{"model":"x","messages":[{"role":"assistant"}]}`} {
+	for _, payload := range []string{
+		`{"model":"x","messages":[{"role":"user","content":"hi"}]} {}`,
+		`{"model":"x","messages":[{"role":"user","content":"hi","tool_calls":[{}]}]}`,
+		`{"model":"x","messages":[{"role":"tool","content":"data"},{"role":"user","content":"hi"}]}`,
+		"bad", `{}`, `{"model":"x:cloud","messages":[{"role":"user"}]}`, `{"model":"x","messages":[{"role":"assistant"}]}`} {
 		rec := httptest.NewRecorder()
 		r := httptest.NewRequest("POST", "/api/chat", strings.NewReader(payload))
 		r.Header.Set("Content-Type", "application/json")

@@ -1,24 +1,54 @@
-# zen-ai
+# Zen AI
 
-A small Linux desktop chat UI for local Ollama models.
+A Linux desktop chat app for local [Ollama](https://ollama.com/) models.
+It streams replies, renders Markdown and math, and can search the web or
+request local actions. **Use `--no-tools` for conversations that should stay
+local.** Web search is enabled by default for models that support tools.
 
-## Install
+## Build and run
 
-Requires Go 1.26.3 or later, a C++ compiler, pkg-config, GTK 3 and WebKitGTK 4.1
-development files. Start Ollama on localhost:11434 and pull a local chat model.
+Use Go 1.26.3 or newer with cgo enabled, a C/C++ toolchain, pkg-config,
+GTK 3 and WebKitGTK 4.1 development files. The GUI needs a graphical session.
+The Go dependency, web UI and fonts are included in the checkout.
+Node.js is only needed for development.
+
+On Ubuntu 24.04, install the native packages below and install a suitable
+[Go toolchain](https://go.dev/dl/) separately.
 
 ```sh
-./scripts/install.sh
-zen-ai
-zen-ai "why is the sky blue (lie to me)"
-zen-ai --model llama3.2 "hello"
+sudo apt install build-essential pkg-config libgtk-3-dev libwebkit2gtk-4.1-dev libnotify-bin xdg-utils
 ```
 
-The installer uses pacman on Arch, installs the binary in /usr/local/bin
-and copies the optional rofi launcher to ~/.config/rofi/scripts/zen-ai.sh.
-For a local build without installing, run `go build -mod=vendor .`.
-The rofi launcher uses `zen-ai --list-models` to show the same local models
-as the app. Links use xdg-open.
+On Arch Linux, use `sudo pacman -S --needed go gcc pkgconf gtk3 webkit2gtk-4.1 libnotify xdg-utils`.
+
+Install Ollama separately. Run `ollama serve` in another terminal if the
+service isn't already running. The app expects Ollama at `127.0.0.1:11434`
+and uses `127.0.0.1:8765` for one desktop instance at a time.
+From the repository root, try the following commands.
+
+```sh
+ollama pull llama3.2
+go build -mod=vendor -trimpath -ldflags="-s -w" -o zen-ai .
+./zen-ai --list-models
+./zen-ai --no-tools
+```
+
+To start with a prompt, close the first window and run
+`./zen-ai --model llama3.2 "Why is the sky blue?"`.
+For sensitive prompts, type in the window to avoid shell history and process
+arguments. If a requested model is unavailable, the prompt stays unsent.
+
+## Optional desktop installation
+
+Run `./scripts/install.sh` from a regular user account. On systems with
+pacman the script installs missing build and desktop packages. It uses
+sudo to install `/usr/local/bin/zen-ai` and writes the launcher and icon
+under `${XDG_DATA_HOME:-$HOME/.local/share}`. The desktop ID and Wayland
+window class are `io.github.mikothedog.zen-ai`.
+
+The installer also writes `~/.config/rofi/scripts/zen-ai.sh`, replacing
+any existing copy. With rofi and procps installed, run it to choose a
+local model or enter a prompt. External links open with `xdg-open`.
 
 When the window is unfocused, zen-ai uses notify-send (libnotify) to report
 “Response ready” or “An error occurred”. Notifications contain no chat text.
@@ -64,14 +94,35 @@ Zen AI follows the desktop `theme` switcher, including live updates. It reads
 the active palette from `${XDG_STATE_HOME:-$HOME/.local/state}/theme/current`.
 Charcoal is the fallback when no valid palette is available.
 
-## Test
+The switcher is optional. The app reads `theme/colors.json` and an optional
+`mode` file under the active palette directory. A `reload` datagram to its
+socket in `$XDG_RUNTIME_DIR/theme/` refreshes the palette without restarting.
+
+## Development
+
+Use Node.js 24 or newer with npm for the frontend suite.
 
 ```sh
 go test -short -race ./...
 go vet ./...
-npm ci
+npm ci --ignore-scripts
 npm test
+npm audit
 ```
 
-Omit `-short` to include the live DuckDuckGo check. Node.js is only needed for
-frontend tests. The bundled KaTeX distribution includes its [license](static/katex/LICENSE).
+Omit `-short` to include the live DuckDuckGo check. The other Go tests
+use local listeners and temporary files. CI also runs gofmt, ShellCheck,
+JavaScript syntax checks and desktop entry validation.
+
+Keep `go.sum`, `vendor/` and `package-lock.json` in Git. The vendored
+`webview_go/webview.go` pkg-config directive uses WebKitGTK 4.1 instead of
+upstream's 4.0. Reapply that change after regenerating the vendor tree.
+The KaTeX test checks the bundled scripts, WOFF2 fonts, CSS and license
+against the locked npm package. Update both copies together.
+
+## License
+
+Zen AI is [MIT licensed](LICENSE). Keep the bundled notices when redistributing
+[KaTeX](static/katex/LICENSE), [webview_go](vendor/github.com/webview/webview_go/LICENSE),
+[webview](vendor/github.com/webview/webview_go/libs/webview/LICENSE) and the
+[WebView2 headers](vendor/github.com/webview/webview_go/libs/mswebview2/LICENSE).

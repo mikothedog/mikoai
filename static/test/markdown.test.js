@@ -189,3 +189,8 @@ it('keeps unsupported schemes and malformed destinations as text', () => {
   assert.ok(!window.renderMarkdown('[local](file:///tmp/example)').includes('<a '));
   assert.ok(!window.renderMarkdown('[malformed](https://example.org/" bad)').includes('<a '));
 });
+
+it('does not let text repeat a fenced code block via internal placeholders', () => {
+  const result = window.renderMarkdown('```\nexample\n```\n\x00CODE0\x00');
+  assert.equal(result.match(/<pre>/g).length, 1);
+});

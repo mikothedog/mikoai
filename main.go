@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
+	"crypto/subtle"
 	"embed"
 	"flag"
 	"fmt"
@@ -28,10 +30,19 @@ var staticFiles embed.FS
 
 const address = "127.0.0.1:" + zenai.DefaultPort
 
-func handler(api *zenai.API) http.Handler {
+func handler(api *zenai.API, session string) http.Handler {
+	authenticated := func(next http.HandlerFunc) http.HandlerFunc {
+		return func(w http.ResponseWriter, r *http.Request) {
+			if session == "" || subtle.ConstantTimeCompare([]byte(r.Header.Get("X-Zen-Session")), []byte(session)) != 1 {
+				http.Error(w, "invalid session", http.StatusForbidden)
+				return
+			}
+			next(w, r)
+		}
+	}
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /api/models", api.HandleModels)
-	mux.HandleFunc("POST /api/chat", api.HandleChat)
+	mux.HandleFunc("GET /api/models", authenticated(api.HandleModels))
+	mux.HandleFunc("POST /api/chat", authenticated(api.HandleChat))
 	mux.HandleFunc("GET /css/desktop-theme.css", zenai.ThemeStylesheet())
 	assets, _ := fs.Sub(staticFiles, "static")
 	mux.Handle("GET /", http.FileServer(http.FS(assets)))
@@ -41,7 +52,10 @@ func handler(api *zenai.API) http.Handler {
 			http.Error(w, "unexpected host", 403)
 			return
 		}
-		w.Header().Set("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'")
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("Referrer-Policy", "no-referrer")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'none'")
 		protected.ServeHTTP(w, r)
 	})
 }
@@ -98,8 +112,9 @@ func main() {
 		log.Fatal(err)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
+	session := rand.Text()
 	srv := &http.Server{
-		Handler:           handler(api),
+		Handler:           handler(api, session),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
 		WriteTimeout:      11 * time.Minute,
@@ -118,9 +133,11 @@ func main() {
 	if query := strings.Join(flag.Args(), " "); query != "" {
 		params.Set("q", query)
 	}
-	target := url.URL{Scheme: "http", Host: address, Path: "/", RawQuery: params.Encode()}
+	const origin = "http://" + address
 	w := webview.New(false)
-	w.SetTitle("zen-ai")
+	// Only the app document receives the per-launch API credential.
+	w.Init(fmt.Sprintf(`if (location.origin === %q && window === window.top) window.zenSession = %q;`, origin, session))
+	w.SetTitle("Zen AI")
 	w.SetSize(900, 700, webview.HintNone)
 	w.Bind("openURL", func(raw string) { go openURL(raw) })
 	w.Bind("notifyChat", func(failed bool) { go notify(failed) })
@@ -143,7 +160,8 @@ func main() {
 		case <-ctx.Done():
 		}
 	}()
-	w.Navigate(target.String())
+	// URL fragments stay in the webview and are cleared on startup.
+	w.Navigate(origin + "/#" + params.Encode())
 	w.Run()
 	signal.Stop(signals)
 	cancel()

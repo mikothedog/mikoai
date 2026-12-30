@@ -35,15 +35,18 @@ for (const focused of [true, false]) {
 
 test('waits for models before submitting a launch prompt, then honors typed modes', async t => {
   const { window: w, dom } = setup(t);
-  dom.reconfigure({ url: 'http://localhost/?q=hello&model=coder' });
+  dom.reconfigure({ url: 'http://localhost/#q=hello&model=coder' });
+  w.zenSession = 'test-session';
   const models = Promise.withResolvers();
   const calls = [];
   w.fetch = async (url, opts) => {
+    assert.equal(opts.headers['X-Zen-Session'], 'test-session');
     if (url === '/api/models') return models.promise;
     calls.push(JSON.parse(opts.body));
     return new Response('{"content":"okay","done":true}');
   };
   evalJS(w);
+  assert.equal(w.location.hash, '');
   assert.equal(w.inputEl.disabled, true);
   assert.equal(calls.length, 0);
   models.resolve({ ok: true, json: async () => [{ name: 'local' }, { name: 'coder' }] });
@@ -80,7 +83,7 @@ test('an interrupted stream reports one error, and Stop is silent', async t => {
 
 test('reports model discovery failure and preserves the prompt', async t => {
   const { window: w, notifications, dom } = setup(t, false);
-  dom.reconfigure({ url: 'http://localhost/?q=hello' });
+  dom.reconfigure({ url: 'http://localhost/#q=hello' });
   w.fetch = async () => new Response('', { status: 502 });
   evalJS(w);
   await tick();
@@ -180,7 +183,7 @@ test('no local models leaves Send disabled and alerts only when away', async t =
 
 test('an unavailable explicit model keeps the prompt unsent', async t => {
   const { window: w, dom } = setup(t);
-  dom.reconfigure({ url: 'http://localhost/?model=gpt-oss:120b-cloud&q=private' });
+  dom.reconfigure({ url: 'http://localhost/#model=gpt-oss:120b-cloud&q=private' });
   const requests = [];
   w.fetch = async url => {
     requests.push(url);
