@@ -1,8 +1,8 @@
 [Desktop Entry]
 Type=Application
-Name=Zen AI
+Name=MikoAI
 Comment=Chat with local Ollama models
-Exec=zen-ai
-Icon=io.github.mikothedog.zen-ai
+Exec=mikoai
+Icon=io.github.mikothedog.mikoai
 Terminal=false
 Categories=Utility;

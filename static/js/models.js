@@ -33,7 +33,7 @@ function setModel(name) {
   sendBtn.disabled = !name || inputEl.disabled;
 }
 
-const modelPreferenceKey = 'zen-ai.preferredModel';
+const modelPreferenceKey = 'mikoai.preferredModel';
 
 function resolveModel(models, preferredMode, preferredModel) {
   if (!preferredModel) {

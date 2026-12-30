@@ -1,4 +1,4 @@
-module zen-ai
+module mikoai
 
 go 1.26.3
 

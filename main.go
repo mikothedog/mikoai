@@ -20,7 +20,7 @@ import (
 	"syscall"
 	"time"
 
-	"zen-ai/internal/zenai"
+	"mikoai/internal/mikoai"
 
 	"github.com/webview/webview_go"
 )
@@ -28,12 +28,12 @@ import (
 //go:embed static/index.html static/css static/js static/katex/*.js static/katex/*.css static/katex/fonts/*.woff2 static/katex/LICENSE
 var staticFiles embed.FS
 
-const address = "127.0.0.1:" + zenai.DefaultPort
+const address = "127.0.0.1:" + mikoai.DefaultPort
 
-func handler(api *zenai.API, session string) http.Handler {
+func handler(api *mikoai.API, session string) http.Handler {
 	authenticated := func(next http.HandlerFunc) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) {
-			if session == "" || subtle.ConstantTimeCompare([]byte(r.Header.Get("X-Zen-Session")), []byte(session)) != 1 {
+			if session == "" || subtle.ConstantTimeCompare([]byte(r.Header.Get("X-MikoAI-Session")), []byte(session)) != 1 {
 				http.Error(w, "invalid session", http.StatusForbidden)
 				return
 			}
@@ -43,7 +43,7 @@ func handler(api *zenai.API, session string) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/models", authenticated(api.HandleModels))
 	mux.HandleFunc("POST /api/chat", authenticated(api.HandleChat))
-	mux.HandleFunc("GET /css/desktop-theme.css", zenai.ThemeStylesheet())
+	mux.HandleFunc("GET /css/desktop-theme.css", mikoai.ThemeStylesheet())
 	assets, _ := fs.Sub(staticFiles, "static")
 	mux.Handle("GET /", http.FileServer(http.FS(assets)))
 	protected := http.NewCrossOriginProtection().Handler(mux)
@@ -64,7 +64,7 @@ func approve(ctx context.Context, name, value string) bool {
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
 	prompt := fmt.Sprintf("Allow %s once? Output will be sent to the model.\n\n%s", name, strconv.QuoteToASCII(value))
-	return exec.CommandContext(ctx, "zenity", "--question", "--no-markup", "--default-cancel", "--title=zen-ai", "--text="+prompt).Run() == nil
+	return exec.CommandContext(ctx, "zenity", "--question", "--no-markup", "--default-cancel", "--title=mikoai", "--text="+prompt).Run() == nil
 }
 
 func notify(failed bool) {
@@ -74,7 +74,7 @@ func notify(failed bool) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
-	exec.CommandContext(ctx, "notify-send", "--app-name=zen-ai", "zen-ai", text).Run()
+	exec.CommandContext(ctx, "notify-send", "--app-name=mikoai", "mikoai", text).Run()
 }
 
 func openURL(raw string) {
@@ -90,7 +90,7 @@ func main() {
 	model := flag.String("model", "", "preferred Ollama model")
 	noTools := flag.Bool("no-tools", false, "disable automatic web search and local tools")
 	flag.Parse()
-	api := &zenai.API{}
+	api := &mikoai.API{}
 	if *list {
 		models, err := api.LocalModels(context.Background())
 		if err != nil {
@@ -136,12 +136,12 @@ func main() {
 	const origin = "http://" + address
 	w := webview.New(false)
 	// Only the app document receives the per-launch API credential.
-	w.Init(fmt.Sprintf(`if (location.origin === %q && window === window.top) window.zenSession = %q;`, origin, session))
-	w.SetTitle("Zen AI")
+	w.Init(fmt.Sprintf(`if (location.origin === %q && window === window.top) window.mikoSession = %q;`, origin, session))
+	w.SetTitle("MikoAI")
 	w.SetSize(900, 700, webview.HintNone)
 	w.Bind("openURL", func(raw string) { go openURL(raw) })
 	w.Bind("notifyChat", func(failed bool) { go notify(failed) })
-	stopThemeReloads := zenai.ListenForThemeReloads(func() {
+	stopThemeReloads := mikoai.ListenForThemeReloads(func() {
 		w.Dispatch(func() {
 			w.Eval(`{
 				const theme = document.getElementById("desktop-theme");

@@ -1,4 +1,4 @@
-package zenai
+package mikoai
 
 import (
 	"crypto/rand"
@@ -99,7 +99,7 @@ func ListenForThemeReloads(reload func()) func() {
 		return func() {}
 	}
 
-	path := filepath.Join(dir, "zen-ai-"+rand.Text()+".sock")
+	path := filepath.Join(dir, "mikoai-"+rand.Text()+".sock")
 	conn, err := net.ListenUnixgram("unixgram", &net.UnixAddr{Name: path, Net: "unixgram"})
 	if err != nil {
 		return func() {}

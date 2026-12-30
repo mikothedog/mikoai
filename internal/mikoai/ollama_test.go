@@ -1,4 +1,4 @@
-package zenai
+package mikoai
 
 import (
 	"encoding/json"

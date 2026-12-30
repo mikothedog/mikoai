@@ -182,7 +182,7 @@ document.addEventListener('click', (e) => {
   }
 });
 
-const sessionHeaders = { 'X-Zen-Session': window.zenSession };
+const sessionHeaders = { 'X-MikoAI-Session': window.mikoSession };
 const params = new URLSearchParams(window.location.hash.slice(1));
 const rawQuery = params.get('q') || '';
 const preferredModel = params.get('model') || '';

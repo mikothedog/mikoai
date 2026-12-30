@@ -1,5 +1,5 @@
 {
-  "name": "zen-ai",
+  "name": "mikoai",
   "version": "1.0.0",
   "scripts": {
     "test": "node --test --test-isolation=none static/test/*.test.js"

@@ -36,11 +36,11 @@ for (const focused of [true, false]) {
 test('waits for models before submitting a launch prompt, then honors typed modes', async t => {
   const { window: w, dom } = setup(t);
   dom.reconfigure({ url: 'http://localhost/#q=hello&model=coder' });
-  w.zenSession = 'test-session';
+  w.mikoSession = 'test-session';
   const models = Promise.withResolvers();
   const calls = [];
   w.fetch = async (url, opts) => {
-    assert.equal(opts.headers['X-Zen-Session'], 'test-session');
+    assert.equal(opts.headers['X-MikoAI-Session'], 'test-session');
     if (url === '/api/models') return models.promise;
     calls.push(JSON.parse(opts.body));
     return new Response('{"content":"okay","done":true}');

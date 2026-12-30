@@ -5,7 +5,7 @@ package main
 #include <glib.h>
 
 static void set_program_name(void) {
-	g_set_prgname("io.github.mikothedog.zen-ai");
+	g_set_prgname("io.github.mikothedog.mikoai");
 }
 */
 import "C"

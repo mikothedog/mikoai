@@ -7,11 +7,11 @@ import (
 	"strings"
 	"testing"
 
-	"zen-ai/internal/zenai"
+	"mikoai/internal/mikoai"
 )
 
 func TestRoutes(t *testing.T) {
-	h := handler(&zenai.API{}, "test-session")
+	h := handler(&mikoai.API{}, "test-session")
 	for _, tc := range []struct {
 		method, path string
 		status       int
@@ -20,7 +20,7 @@ func TestRoutes(t *testing.T) {
 		{"GET", "/test/setup.js", 404}, {"POST", "/api/shutdown", 405}, {"POST", "/api/chat", 415},
 	} {
 		r := httptest.NewRequest(tc.method, "http://"+address+tc.path, nil)
-		r.Header.Set("X-Zen-Session", "test-session")
+		r.Header.Set("X-MikoAI-Session", "test-session")
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, r)
 		if w.Code != tc.status {
@@ -30,7 +30,7 @@ func TestRoutes(t *testing.T) {
 	for _, host := range []string{address, "invalid.test"} {
 		r := httptest.NewRequest("POST", "http://"+host+"/api/chat", nil)
 		r.Header.Set("Origin", "https://other.test")
-		r.Header.Set("X-Zen-Session", "test-session")
+		r.Header.Set("X-MikoAI-Session", "test-session")
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, r)
 		if w.Code != 403 {
@@ -54,7 +54,7 @@ func TestDesktopCommands(t *testing.T) {
 	openURL("file:///tmp/example")
 	openURL("https://example.org")
 	data, err := os.ReadFile(log)
-	if err != nil || string(data) != "--app-name=zen-ai\nzen-ai\nResponse ready\n--app-name=zen-ai\nzen-ai\nAn error occurred\nhttps://example.org\n" {
+	if err != nil || string(data) != "--app-name=mikoai\nmikoai\nResponse ready\n--app-name=mikoai\nmikoai\nAn error occurred\nhttps://example.org\n" {
 		t.Fatal(string(data), err)
 	}
 	if !approve(t.Context(), "read_file", "/tmp/example") {
@@ -67,11 +67,11 @@ func TestDesktopCommands(t *testing.T) {
 }
 
 func TestAPIRequiresSession(t *testing.T) {
-	h := handler(&zenai.API{}, "test-session")
+	h := handler(&mikoai.API{}, "test-session")
 	for method, path := range map[string]string{"GET": "/api/models", "POST": "/api/chat"} {
 		for _, value := range []string{"", "wrong"} {
 			r := httptest.NewRequest(method, "http://"+address+path, nil)
-			r.Header.Set("X-Zen-Session", value)
+			r.Header.Set("X-MikoAI-Session", value)
 			w := httptest.NewRecorder()
 			h.ServeHTTP(w, r)
 			if w.Code != 403 || w.Header().Get("Cache-Control") != "no-store" {

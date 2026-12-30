@@ -1,4 +1,4 @@
-package zenai
+package mikoai
 
 import (
 	"net"
@@ -66,7 +66,7 @@ func TestThemeStylesheetFollowsCurrentPalette(t *testing.T) {
 }
 
 func TestListenForThemeReloads(t *testing.T) {
-	runtime, err := os.MkdirTemp("/tmp", "zen-ai-theme-")
+	runtime, err := os.MkdirTemp("/tmp", "mikoai-theme-")
 	if err != nil {
 		t.Fatal(err)
 	}

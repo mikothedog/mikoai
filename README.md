@@ -1,42 +1,52 @@
-# Zen AI
+# MikoAI
 
-A Linux desktop chat app for local [Ollama](https://ollama.com/) models.
-It streams replies, renders Markdown and math, and can search the web or
-request local actions. **Use `--no-tools` for conversations that should stay
-local.** Web search is enabled by default for models that support tools.
+Chat with local [Ollama](https://ollama.com/) models in a Linux desktop
+window. MikoAI opens directly into chat, remembers the model you choose
+and renders Markdown, code, tables and math.
 
-## Quick install
+**For local-only chat, run `mikoai --no-tools`.** By default, compatible
+models can send search queries to DuckDuckGo. File reads and shell commands
+require your approval.
 
-With [Ollama](https://ollama.com/) running and a local model installed,
-run these commands as your regular Linux user.
+## Install
+
+If you already have Ollama running with a local model, run these commands
+as your regular user. On Ubuntu, install [Go 1.26.3 or newer](https://go.dev/dl/)
+first.
 
 ```sh
-git clone https://github.com/mikothedog/zen-ai.git
-cd zen-ai
+git clone https://github.com/mikothedog/mikoai.git
+cd mikoai
 ./install.sh
 ```
 
-Open **Zen AI** from your applications menu or run `~/.local/bin/zen-ai`.
-Bind a keyboard shortcut directly to that executable. The chat window
-opens immediately. Pick a model from the dropdown once and Zen AI remembers
-your choice on this device. If the model disappears, Zen AI chooses a
-general chat model or the first available local model.
+Open **MikoAI** from the applications menu or run `~/.local/bin/mikoai`.
+You can bind a keyboard shortcut directly to that executable. No rofi
+menu is required.
 
-The installer builds the app locally and installs it for your user. It
-can install missing native build packages with sudo on Arch and Ubuntu.
-On Ubuntu, install [Go 1.26.3 or newer](https://go.dev/dl/) separately.
-Run `./install.sh` again after updating the checkout. Existing shortcuts
-to the original rofi launcher continue to work without rofi.
+The installer builds from source. On Arch Linux and Ubuntu it can use
+sudo to install missing native packages. The app, desktop entry and icon
+are installed for your user. Node.js is only needed for frontend tests.
 
-If Ollama isn't running, start `ollama serve` in another terminal.
-If you have no models yet, try `ollama pull llama3.2` before opening Zen AI.
+### First time using Ollama?
+
+Install [Ollama for Linux](https://ollama.com/download/linux). If the
+service isn't running, start `ollama serve` in another terminal. Download
+a model with `ollama pull llama3.2`, then open MikoAI.
+
+### Update
+
+Run `git pull --ff-only` and `./install.sh` again from your checkout.
 
 ## Usage
 
+Select a model in the dropdown to make it the default. If it disappears,
+MikoAI chooses a general chat model or the first available local model.
+
 ```sh
-zen-ai --list-models
-zen-ai --no-tools
-zen-ai --model llama3.2 "Why is the sky blue?"
+mikoai --list-models
+mikoai --no-tools
+mikoai --model llama3.2 "Why is the sky blue?"
 ```
 
 These examples assume `~/.local/bin` is on your PATH. An explicit
@@ -44,24 +54,24 @@ These examples assume `~/.local/bin` is on your PATH. An explicit
 model is unavailable, the prompt stays unsent. For sensitive prompts,
 type in the window to avoid shell history and process arguments.
 
-Zen AI expects Ollama at `127.0.0.1:11434` and uses `127.0.0.1:8765`
+MikoAI expects Ollama at `127.0.0.1:11434` and uses `127.0.0.1:8765`
 for one desktop instance at a time. The desktop ID and Wayland class
-are `io.github.mikothedog.zen-ai`. Links open with `xdg-open`.
+are `io.github.mikothedog.mikoai`. Links open with `xdg-open`.
 
-When the window is unfocused, zen-ai uses notify-send (libnotify) to report
+When the window is unfocused, MikoAI uses notify-send (libnotify) to report
 “Response ready” or “An error occurred”. Notifications contain no chat text.
 Stop cancels generation silently. Markdown and math render when a reply finishes.
 
 ## Search and tools
 
-Zen AI excludes cloud tags and remote aliases from the local model list.
+MikoAI excludes cloud tags and remote aliases from the local model list.
 Before sending a prompt or tool result, it checks the selected model against
 Ollama's local catalog. If verification fails, the request stops.
 Models with Ollama tool support can call tools automatically.
 Other models get plain chat. Ask naturally, with no special prefix.
 
 - Web searches send model-generated queries to DuckDuckGo. They can include
-  conversation details. Use `zen-ai --no-tools` to disable all tools for a
+  conversation details. Use `mikoai --no-tools` to disable all tools for a
   private conversation.
 - With Zenity installed, models can also request text file reads and shell
   commands. Each requires confirmation. Check the exact request before
@@ -88,7 +98,9 @@ Use `:think `, `:code ` or `:ask ` before a prompt to pick a model by name.
 The window keeps the transcript. Requests include up to 20 previous exchanges
 within a 256 Ki character budget. A turn times out after 10 minutes.
 
-Zen AI follows the desktop `theme` switcher, including live updates. It reads
+## Desktop theme
+
+MikoAI follows the desktop `theme` switcher, including live updates. It reads
 the active palette from `${XDG_STATE_HOME:-$HOME/.local/state}/theme/current`.
 Charcoal is the fallback when no valid palette is available.
 
@@ -103,8 +115,8 @@ GTK 3 and WebKitGTK 4.1 development files. The GUI needs a graphical session.
 The Go dependency, web UI and fonts are included in the checkout.
 
 ```sh
-go build -mod=vendor -trimpath -ldflags="-s -w" -o zen-ai .
-./zen-ai
+go build -mod=vendor -trimpath -ldflags="-s -w" -o mikoai .
+./mikoai
 ```
 
 ## Development
@@ -131,7 +143,7 @@ against the locked npm package. Update both copies together.
 
 ## License
 
-Zen AI is [MIT licensed](LICENSE). Keep the bundled notices when redistributing
+MikoAI is [MIT licensed](LICENSE). Keep the bundled notices when redistributing
 [KaTeX](static/katex/LICENSE), [webview_go](vendor/github.com/webview/webview_go/LICENSE),
 [webview](vendor/github.com/webview/webview_go/libs/webview/LICENSE) and the
 [WebView2 headers](vendor/github.com/webview/webview_go/libs/mswebview2/LICENSE).

@@ -32,7 +32,7 @@ jobs:
           desktop-file-validate data/*.desktop
           for file in static/js/*.js static/test/*.js; do node --check "$file"; done
       - run: go test -short -race ./...
-      - run: go build -mod=vendor -trimpath -ldflags="-s -w" -o zen-ai .
+      - run: go build -mod=vendor -trimpath -ldflags="-s -w" -o mikoai .
       - run: npm ci --ignore-scripts
       - run: npm test
       - run: npm audit
