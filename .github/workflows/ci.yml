@@ -28,7 +28,7 @@ jobs:
         run: |
           test -z "$(gofmt -l ./*.go internal)"
           go vet ./...
-          shellcheck scripts/*.sh
+          shellcheck install.sh scripts/*.sh
           desktop-file-validate data/*.desktop
           for file in static/js/*.js static/test/*.js; do node --check "$file"; done
       - run: go test -short -race ./...

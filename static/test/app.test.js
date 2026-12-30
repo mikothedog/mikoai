@@ -196,3 +196,24 @@ test('an unavailable explicit model keeps the prompt unsent', async t => {
   assert.equal(w.inputEl.value, 'private');
   assert.equal(w.resolveModel([{ name: 'local:latest' }], null, 'local'), 'local:latest');
 });
+
+test('startup remembers a dropdown choice and falls back if it disappears', async t => {
+  const { window: w } = setup(t);
+  let models = [{ name: 'general' }, { name: 'coder' }];
+  w.fetch = async () => new Response(JSON.stringify(models));
+  evalJS(w);
+  await tick();
+  assert.equal(w.dropdownToggle.textContent, 'general');
+  w.dropdownMenu.querySelectorAll('button')[1].click();
+  await w.loadModels();
+  assert.equal(w.dropdownToggle.textContent, 'coder');
+  await w.loadModels('ask');
+  assert.equal(w.dropdownToggle.textContent, 'general');
+  await w.loadModels(null, 'general');
+  assert.equal(w.dropdownToggle.textContent, 'general');
+  await w.loadModels();
+  assert.equal(w.dropdownToggle.textContent, 'coder');
+  models = [{ name: 'replacement' }];
+  await w.loadModels();
+  assert.equal(w.dropdownToggle.textContent, 'replacement');
+});

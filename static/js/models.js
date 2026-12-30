@@ -33,8 +33,20 @@ function setModel(name) {
   sendBtn.disabled = !name || inputEl.disabled;
 }
 
+const modelPreferenceKey = 'zen-ai.preferredModel';
+
 function resolveModel(models, preferredMode, preferredModel) {
-  if (!preferredModel) return selectModelForMode(preferredMode, models);
+  if (!preferredModel) {
+    if (!preferredMode) {
+      try {
+        const saved = localStorage.getItem(modelPreferenceKey);
+        if (models.some(m => m.name === saved)) return saved;
+      } catch {
+        // Storage may be disabled in the webview.
+      }
+    }
+    return selectModelForMode(preferredMode, models);
+  }
   if (models.some(m => m.name === preferredModel)) return preferredModel;
   const latest = preferredModel + ':latest';
   return models.some(m => m.name === latest) ? latest : '';
@@ -62,6 +74,11 @@ async function loadModels(preferredMode, preferredModel) {
       button.textContent = m.name;
       button.addEventListener('click', () => {
         setModel(m.name);
+        try {
+          localStorage.setItem(modelPreferenceKey, m.name);
+        } catch {
+          // The selection still applies to this window.
+        }
         inputEl.focus();
       });
       li.appendChild(button);

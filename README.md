@@ -5,50 +5,48 @@ It streams replies, renders Markdown and math, and can search the web or
 request local actions. **Use `--no-tools` for conversations that should stay
 local.** Web search is enabled by default for models that support tools.
 
-## Build and run
+## Quick install
 
-Use Go 1.26.3 or newer with cgo enabled, a C/C++ toolchain, pkg-config,
-GTK 3 and WebKitGTK 4.1 development files. The GUI needs a graphical session.
-The Go dependency, web UI and fonts are included in the checkout.
-Node.js is only needed for development.
-
-On Ubuntu 24.04, install the native packages below and install a suitable
-[Go toolchain](https://go.dev/dl/) separately.
+With [Ollama](https://ollama.com/) running and a local model installed,
+run these commands as your regular Linux user.
 
 ```sh
-sudo apt install build-essential pkg-config libgtk-3-dev libwebkit2gtk-4.1-dev libnotify-bin xdg-utils
+git clone https://github.com/mikothedog/zen-ai.git
+cd zen-ai
+./install.sh
 ```
 
-On Arch Linux, use `sudo pacman -S --needed go gcc pkgconf gtk3 webkit2gtk-4.1 libnotify xdg-utils`.
+Open **Zen AI** from your applications menu or run `~/.local/bin/zen-ai`.
+Bind a keyboard shortcut directly to that executable. The chat window
+opens immediately. Pick a model from the dropdown once and Zen AI remembers
+your choice on this device. If the model disappears, Zen AI chooses a
+general chat model or the first available local model.
 
-Install Ollama separately. Run `ollama serve` in another terminal if the
-service isn't already running. The app expects Ollama at `127.0.0.1:11434`
-and uses `127.0.0.1:8765` for one desktop instance at a time.
-From the repository root, try the following commands.
+The installer builds the app locally and installs it for your user. It
+can install missing native build packages with sudo on Arch and Ubuntu.
+On Ubuntu, install [Go 1.26.3 or newer](https://go.dev/dl/) separately.
+Run `./install.sh` again after updating the checkout. Existing shortcuts
+to the original rofi launcher continue to work without rofi.
+
+If Ollama isn't running, start `ollama serve` in another terminal.
+If you have no models yet, try `ollama pull llama3.2` before opening Zen AI.
+
+## Usage
 
 ```sh
-ollama pull llama3.2
-go build -mod=vendor -trimpath -ldflags="-s -w" -o zen-ai .
-./zen-ai --list-models
-./zen-ai --no-tools
+zen-ai --list-models
+zen-ai --no-tools
+zen-ai --model llama3.2 "Why is the sky blue?"
 ```
 
-To start with a prompt, close the first window and run
-`./zen-ai --model llama3.2 "Why is the sky blue?"`.
-For sensitive prompts, type in the window to avoid shell history and process
-arguments. If a requested model is unavailable, the prompt stays unsent.
+These examples assume `~/.local/bin` is on your PATH. An explicit
+`--model` overrides the saved choice for one launch. If the requested
+model is unavailable, the prompt stays unsent. For sensitive prompts,
+type in the window to avoid shell history and process arguments.
 
-## Optional desktop installation
-
-Run `./scripts/install.sh` from a regular user account. On systems with
-pacman the script installs missing build and desktop packages. It uses
-sudo to install `/usr/local/bin/zen-ai` and writes the launcher and icon
-under `${XDG_DATA_HOME:-$HOME/.local/share}`. The desktop ID and Wayland
-window class are `io.github.mikothedog.zen-ai`.
-
-The installer also writes `~/.config/rofi/scripts/zen-ai.sh`, replacing
-any existing copy. With rofi and procps installed, run it to choose a
-local model or enter a prompt. External links open with `xdg-open`.
+Zen AI expects Ollama at `127.0.0.1:11434` and uses `127.0.0.1:8765`
+for one desktop instance at a time. The desktop ID and Wayland class
+are `io.github.mikothedog.zen-ai`. Links open with `xdg-open`.
 
 When the window is unfocused, zen-ai uses notify-send (libnotify) to report
 “Response ready” or “An error occurred”. Notifications contain no chat text.
@@ -97,6 +95,17 @@ Charcoal is the fallback when no valid palette is available.
 The switcher is optional. The app reads `theme/colors.json` and an optional
 `mode` file under the active palette directory. A `reload` datagram to its
 socket in `$XDG_RUNTIME_DIR/theme/` refreshes the palette without restarting.
+
+## Build without installing
+
+Use Go 1.26.3 or newer with cgo enabled, a C/C++ toolchain, pkg-config,
+GTK 3 and WebKitGTK 4.1 development files. The GUI needs a graphical session.
+The Go dependency, web UI and fonts are included in the checkout.
+
+```sh
+go build -mod=vendor -trimpath -ldflags="-s -w" -o zen-ai .
+./zen-ai
+```
 
 ## Development
 
