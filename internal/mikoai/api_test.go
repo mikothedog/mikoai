@@ -205,35 +205,34 @@ func BenchmarkReadTurn(b *testing.B) {
 	}
 }
 
-func TestAutomaticSearchRoundTrip(t *testing.T) {
-	original := ddgClient
-	defer func() { ddgClient = original }()
-	ddgClient = &http.Client{Transport: transport(func(r *http.Request) (*http.Response, error) {
-		if r.URL.Query().Get("q") != "example" {
-			t.Error("unexpected query")
-		}
-		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(sampleHTML))}, nil
-	})}
+func TestAutomaticSearchAndFetchRoundTrip(t *testing.T) {
 	api := mockChat(t, func(w http.ResponseWriter, r *http.Request) {
 		var req ollamaRequest
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 			t.Error(err)
 			return
 		}
-		if len(req.Tools) != 1 || req.Tools[0].Type != "function" || req.Tools[0].Function.Name != "web_search" {
-			t.Error("expected only web search")
+		if len(req.Tools) != 2 || req.Tools[1].Function.Name != "web_fetch" || req.Tools[0].Type != "function" || req.Tools[0].Function.Name != "web_search" {
+			t.Error("expected both web tools")
 		}
 		if len(req.Messages) == 1 {
 			fmt.Fprintln(w, `{"message":{"tool_calls":[{"id":"first","function":{"name":"web_search","arguments":{"query":"example"}}}]},"done":true}`)
 			return
 		}
 		result := req.Messages[len(req.Messages)-1]
-		if result.Role != "tool" || result.ToolName != "web_search" || result.ToolCallID != "first" || !strings.Contains(result.Content, "Result One") {
-			t.Error("missing search results")
+		if len(req.Messages) == 3 {
+			if result.Role != "tool" || result.ToolName != "web_search" || result.ToolCallID != "first" || !strings.Contains(result.Content, "Result One") {
+				t.Error("missing search results")
+			}
+			fmt.Fprintln(w, `{"message":{"tool_calls":[{"id":"second","function":{"name":"web_fetch","arguments":{"url":"https://example.com/"}}}]},"done":true}`)
+			return
+		}
+		if result.Role != "tool" || result.ToolName != "web_fetch" || result.ToolCallID != "second" || !strings.Contains(result.Content, "Page contents") {
+			t.Error("missing fetched page")
 		}
 		fmt.Fprintln(w, `{"message":{"content":"answer"},"done":true}`)
 	})
-	api.Policy.AutoSearch = true
+	api.Policy.Web = mockWeb(t)
 	rec := httptest.NewRecorder()
 	api.HandleChat(rec, chatRequest("question"))
 	if !strings.Contains(rec.Body.String(), `"content":"answer"`) {
@@ -290,7 +289,7 @@ func TestCapabilitySelection(t *testing.T) {
 		}
 		want := 0
 		if req.Model == "tools" {
-			want = 3
+			want = 4
 		}
 		if len(req.Tools) != want {
 			t.Errorf("%s: got %d tools, want %d", req.Model, len(req.Tools), want)
@@ -300,7 +299,7 @@ func TestCapabilitySelection(t *testing.T) {
 		}
 		fmt.Fprintln(w, `{"message":{"content":"ok"},"done":true}`)
 	})
-	api.Policy = ToolPolicy{AutoSearch: true, Approve: approved.Approve}
+	api.Policy = ToolPolicy{Web: mockWeb(t), Approve: approved.Approve}
 	for _, model := range []string{"tools", "tools", "plain", "plain", "unknown", "unknown"} {
 		r := modelChatRequest(model, "!unchanged")
 		rec := httptest.NewRecorder()
@@ -321,26 +320,21 @@ func TestCapabilitySelection(t *testing.T) {
 }
 
 func TestWebCannotInvokeLocalTools(t *testing.T) {
-	original := ddgClient
-	defer func() { ddgClient = original }()
-	ddgClient = &http.Client{Transport: transport(func(r *http.Request) (*http.Response, error) {
-		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(sampleHTML))}, nil
-	})}
 	calls := 0
 	api := mockChat(t, func(w http.ResponseWriter, r *http.Request) {
 		calls++
 		if calls == 1 {
-			fmt.Fprintln(w, `{"message":{"tool_calls":[{"function":{"name":"web_search","arguments":{"query":"example"}}}]},"done":true}`)
+			fmt.Fprintln(w, `{"message":{"tool_calls":[{"function":{"name":"web_fetch","arguments":{"url":"https://example.com/"}}}]},"done":true}`)
 			return
 		}
 		var req ollamaRequest
 		json.NewDecoder(r.Body).Decode(&req)
-		if len(req.Tools) != 1 || req.Tools[0].Function.Name != "web_search" {
-			t.Error("local tools should not be offered after search")
+		if len(req.Tools) != 2 || req.Tools[0].Function.Name != "web_search" || req.Tools[1].Function.Name != "web_fetch" {
+			t.Error("local tools should not be offered after fetch")
 		}
 		fmt.Fprintln(w, `{"message":{"tool_calls":[{"function":{"name":"run_command","arguments":{"command":"echo nope"}}}]},"done":true}`)
 	})
-	p := ToolPolicy{AutoSearch: true, Approve: func(context.Context, string, string) bool { t.Error("unexpected local request"); return false }}
+	p := ToolPolicy{Web: mockWeb(t), Approve: func(context.Context, string, string) bool { t.Error("unexpected local request"); return false }}
 	rec := httptest.NewRecorder()
 	api.stream(t.Context(), rec, ChatRequest{Model: "local"}, p)
 	if !strings.Contains(rec.Body.String(), "tool disabled") {

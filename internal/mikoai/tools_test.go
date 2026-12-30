@@ -12,17 +12,17 @@ import (
 var approved = ToolPolicy{Approve: func(context.Context, string, string) bool { return true }}
 
 func TestGetTools(t *testing.T) {
-	tools := ToolPolicy{AutoSearch: true, Approve: approved.Approve}.tools()
+	tools := ToolPolicy{Web: mockWeb(t), Approve: approved.Approve}.tools()
 
-	if len(tools) != 3 {
-		t.Fatalf("expected 3 tools, got %d", len(tools))
+	if len(tools) != 4 {
+		t.Fatalf("expected 4 tools, got %d", len(tools))
 	}
 
 	names := make([]string, len(tools))
 	for i, tool := range tools {
 		names[i] = tool.Function.Name
 	}
-	expected := []string{"web_search", "read_file", "run_command"}
+	expected := []string{"web_search", "web_fetch", "read_file", "run_command"}
 	for i, name := range expected {
 		if names[i] != name {
 			t.Errorf("tool[%d].Function.Name = %q, want %q", i, names[i], name)
@@ -246,5 +246,25 @@ func TestBoundedCommand(t *testing.T) {
 	}
 	if _, err := ReadFileContent("/dev/null"); err == nil {
 		t.Fatal("accepted special file")
+	}
+}
+
+func TestMixedToolBatchBlocked(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "note")
+	if err := os.WriteFile(path, []byte("note"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	args, _ := json.Marshal(toolArgs{Path: path})
+	local := ToolCall{Function: ToolCallFunction{Name: "read_file", Arguments: args}}
+	search := ToolCall{Function: ToolCallFunction{Name: "web_search", Arguments: json.RawMessage(`{"query":"example"}`)}}
+	fetch := ToolCall{Function: ToolCallFunction{Name: "web_fetch", Arguments: json.RawMessage(`{"url":"https://example.com/"}`)}}
+	for _, calls := range [][]ToolCall{{local, search}, {local, fetch}, {search, local}, {fetch, local}} {
+		p := ToolPolicy{Web: mockWeb(t), Approve: approved.Approve}
+		session := toolSession{policy: p, remaining: maxToolCalls}
+		req := ollamaRequest{Tools: p.tools()}
+		err := session.apply(t.Context(), &req, Message{ToolCalls: calls})
+		if err == nil || session.remaining != maxToolCalls-1 || len(req.Messages) != 2 {
+			t.Errorf("expected only first call in %s then %s to succeed, got %v", calls[0].Function.Name, calls[1].Function.Name, err)
+		}
 	}
 }

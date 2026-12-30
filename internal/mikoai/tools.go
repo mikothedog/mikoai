@@ -17,8 +17,8 @@ import (
 
 // ToolPolicy is set once at launch. Requests cannot grant themselves permissions.
 type ToolPolicy struct {
-	AutoSearch bool
-	Approve    func(context.Context, string, string) bool
+	Web     *TinyFish
+	Approve func(context.Context, string, string) bool
 }
 
 func defineTool(name, description, arg string) Tool {
@@ -38,8 +38,11 @@ func defineTool(name, description, arg string) Tool {
 
 func (p ToolPolicy) tools() []Tool {
 	var tools []Tool
-	if p.AutoSearch {
-		tools = append(tools, defineTool("web_search", "Search the web for current facts. Never include private data.", "query"))
+	if p.Web != nil {
+		tools = append(tools,
+			defineTool("web_search", "Search the web for current facts. Never include private data.", "query"),
+			defineTool("web_fetch", "Read a public webpage by URL. Never send private URLs, credentials or tokens.", "url"),
+		)
 	}
 	if p.Approve != nil {
 		tools = append(tools,
@@ -68,10 +71,10 @@ func (s *toolSession) apply(ctx context.Context, req *ollamaRequest, assistant M
 	req.Messages = append(req.Messages, assistant)
 	for _, call := range assistant.ToolCalls {
 		// Keep web results and local operations in separate turns.
-		if call.Function.Name == "web_search" {
+		if call.Function.Name == "web_search" || call.Function.Name == "web_fetch" {
 			s.policy.Approve = nil
 		} else {
-			s.policy.AutoSearch = false
+			s.policy.Web = nil
 		}
 		result, err := s.policy.execute(ctx, call.Function.Name, call.Function.Arguments)
 		if err != nil {
@@ -94,6 +97,7 @@ func (s *toolSession) apply(ctx context.Context, req *ollamaRequest, assistant M
 }
 
 type toolArgs struct {
+	URL     string `json:"url"`
 	Query   string `json:"query"`
 	Path    string `json:"path"`
 	Command string `json:"command"`
@@ -104,8 +108,13 @@ func (p ToolPolicy) execute(ctx context.Context, name string, args json.RawMessa
 	if err := json.Unmarshal(args, &a); err != nil {
 		return "", fmt.Errorf("invalid arguments: %w", err)
 	}
-	if name == "web_search" && p.AutoSearch {
-		return search(ctx, a.Query)
+	if p.Web != nil {
+		switch name {
+		case "web_search":
+			return p.Web.search(ctx, a.Query)
+		case "web_fetch":
+			return p.Web.fetch(ctx, a.URL)
+		}
 	}
 	if p.Approve == nil {
 		return "", errors.New("tool disabled")

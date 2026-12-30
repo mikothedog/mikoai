@@ -88,7 +88,7 @@ func openURL(raw string) {
 func main() {
 	list := flag.Bool("list-models", false, "print installed local Ollama models and exit")
 	model := flag.String("model", "", "preferred Ollama model")
-	noTools := flag.Bool("no-tools", false, "disable automatic web search and local tools")
+	noTools := flag.Bool("no-tools", false, "disable automatic web tools and local tools")
 	flag.Parse()
 	api := &mikoai.API{}
 	if *list {
@@ -102,7 +102,11 @@ func main() {
 		return
 	}
 	if !*noTools {
-		api.Policy.AutoSearch = true
+		web, err := mikoai.LoadTinyFish()
+		if err != nil {
+			log.Printf("web tools disabled: %v", err)
+		}
+		api.Policy.Web = web
 		if _, err := exec.LookPath("zenity"); err == nil {
 			api.Policy.Approve = approve
 		}

@@ -4,9 +4,9 @@ Chat with local [Ollama](https://ollama.com/) models in a Linux desktop
 window. MikoAI opens directly into chat, remembers the model you choose
 and renders Markdown, code, tables and math.
 
-**For local-only chat, run `mikoai --no-tools`.** By default, compatible
-models can send search queries to DuckDuckGo. File reads and shell commands
-require your approval.
+**For local-only chat, run `mikoai --no-tools`.** With a TinyFish key,
+compatible models can search the web and read public pages. File reads
+and shell commands require your approval.
 
 ## Install
 
@@ -64,15 +64,40 @@ Stop cancels generation silently. Markdown and math render when a reply finishes
 
 ## Search and tools
 
+### Optional web access
+
+[Create a TinyFish API key](https://agent.tinyfish.ai/api-keys) and save
+just the key on one line in `~/.config/mikoai/tinyfish.key`. If you set
+`XDG_CONFIG_HOME`, use that directory in place of `~/.config`. For example,
+in Bash or Zsh, run these commands and paste the key into your editor.
+
+```sh
+dir="${XDG_CONFIG_HOME:-$HOME/.config}/mikoai"
+mkdir -p "$dir"
+touch "$dir/tinyfish.key"
+chmod 600 "$dir/tinyfish.key"
+nano "$dir/tinyfish.key"
+```
+
+Restart MikoAI after changing the key. Without a key, both web tools stay
+disabled. MikoAI skips symlinks and files accessible to other users.
+Keep your key outside the repository and never paste it into chat.
+
+- `web_search` sends a query to TinySearch and returns up to five results.
+- `web_fetch` sends one public HTTP(S) URL to TinyFetch and returns up to
+  8 KiB of Markdown. A search and a page fetch count as two calls.
+
+### Permissions
+
 MikoAI excludes cloud tags and remote aliases from the local model list.
 Before sending a prompt or tool result, it checks the selected model against
 Ollama's local catalog. If verification fails, the request stops.
 Models with Ollama tool support can call tools automatically.
 Other models get plain chat. Ask naturally, with no special prefix.
 
-- Web searches send model-generated queries to DuckDuckGo. They can include
-  conversation details. Use `mikoai --no-tools` to disable all tools for a
-  private conversation.
+- Web tools automatically send model-generated queries and URLs to TinyFish.
+  These can include conversation details or private links. Use
+  `mikoai --no-tools` for a private conversation.
 - With Zenity installed, models can also request text file reads and shell
   commands. Each requires confirmation. Check the exact request before
   approving it. Commands run with your account permissions, including network
@@ -131,8 +156,11 @@ npm test
 npm audit
 ```
 
-Omit `-short` to include the live DuckDuckGo check. The other Go tests
-use local listeners and temporary files. CI also runs gofmt, ShellCheck,
+Go tests use local listeners and temporary files by default. To make one
+live search and one page fetch using your configured key, run
+`MIKOAI_LIVE_TEST=1 go test -count=1 -run TestLiveTinyFish ./internal/mikoai`.
+
+CI also runs gofmt, ShellCheck,
 JavaScript syntax checks and desktop entry validation.
 
 Keep `go.sum`, `vendor/` and `package-lock.json` in Git. The vendored
