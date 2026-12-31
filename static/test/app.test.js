@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { setImmediate as tick } from 'node:timers/promises';
-import { createTestEnv, evalJS } from './setup.js';
+import { createTestEnv, evalJS, setChatScroll } from './setup.js';
 
 function setup(t, focused = true) {
   const { window, dom } = createTestEnv();
@@ -126,6 +126,86 @@ test('streams plain text, then formats once using focus at completion', async t 
   await turn;
   assert.equal(w.messagesEl.querySelector('strong').textContent, 'héllo');
   assert.deepEqual(notifications, [[false]]);
+});
+
+for (const following of [true, false]) {
+  test(`keeps the chat position when final formatting changes height (following=${following})`, async t => {
+    const { window: w } = setup(t);
+    evalJS(w);
+    await tick();
+    let controller;
+    const body = new ReadableStream({ start(c) { controller = c; } });
+    w.fetch = async () => ({ ok: true, body });
+    const turn = w.sendMessage('hello');
+    controller.enqueue(new TextEncoder().encode('{"content":"**answer** $x$"}\n'));
+    await tick();
+    await new Promise(resolve => w.requestAnimationFrame(resolve));
+
+    const readingPosition = following ? 400 : 180;
+    setChatScroll(w, readingPosition, 500, 100);
+    w.renderMathInElement = () => setChatScroll(w, 250, 750, 100);
+    controller.enqueue(new TextEncoder().encode('{"done":true}\n'));
+    controller.close();
+    await turn;
+
+    assert.equal(w.chatContainer.scrollTop, following ? 750 : readingPosition);
+    assert.equal(w.messagesEl.querySelector('strong').textContent, 'answer');
+  });
+}
+
+test('delayed KaTeX uses the scroll position at the time it renders', async t => {
+  const { window: w } = setup(t);
+  evalJS(w);
+  await tick();
+  const scripts = [];
+  w.document.head.appendChild = script => scripts.push(script);
+  w.fetch = async () => new Response('{"content":"$x$","done":true}\n');
+  setChatScroll(w, 400, 500, 100);
+  await w.sendMessage('hello');
+  assert.equal(scripts.length, 1);
+
+  setChatScroll(w, 180, 500, 100);
+  w.chatContainer.dispatchEvent(new w.Event('scroll'));
+  scripts[0].onload();
+  await tick();
+  assert.equal(scripts.length, 2);
+  w.renderMathInElement = () => setChatScroll(w, 250, 750, 100);
+  scripts[1].onload();
+  await tick();
+  assert.equal(w.chatContainer.scrollTop, 180);
+});
+
+test('scrolling up one wheel step pauses following until the reader returns to the bottom', async t => {
+  const { window: w } = setup(t);
+  evalJS(w);
+  await tick();
+  let controller;
+  const body = new ReadableStream({ start(c) { controller = c; } });
+  w.fetch = async () => ({ ok: true, body });
+  const turn = w.sendMessage('hello');
+  const encoder = new TextEncoder();
+  async function stream(text) {
+    controller.enqueue(encoder.encode(JSON.stringify({ content: text }) + '\n'));
+    await tick();
+    await new Promise(resolve => w.requestAnimationFrame(resolve));
+  }
+  await stream('first');
+
+  const chat = w.chatContainer;
+  setChatScroll(w, 400, 500, 100);
+  chat.dispatchEvent(new w.WheelEvent('wheel', { deltaY: -40 }));
+  setChatScroll(w, 360, 500, 100);
+  chat.dispatchEvent(new w.Event('scroll'));
+  await stream(' more');
+  assert.equal(chat.scrollTop, 360);
+
+  setChatScroll(w, 400, 500, 100);
+  chat.dispatchEvent(new w.Event('scroll'));
+  await stream(' done');
+  assert.equal(chat.scrollTop, 500);
+  controller.enqueue(encoder.encode('{"done":true}\n'));
+  controller.close();
+  await turn;
 });
 
 test('keyboard controls, typed prompts, and external links', async t => {

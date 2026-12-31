@@ -92,21 +92,20 @@ describe('addMessageActions', () => {
 });
 
 describe('scroll behavior', () => {
-  it('should detect near bottom when within threshold', () => {
-    setChatScroll(window, 400, 500, 100);
-    assert.ok(window.isNearBottom());
+  it('allows browser rounding at the bottom', () => {
+    setChatScroll(window, 399.5, 500, 100);
+    assert.ok(window.isAtBottom());
   });
 
-  it('should detect not near bottom when far from threshold', () => {
-    setChatScroll(window, 100, 500, 100);
-    assert.ok(!window.isNearBottom());
+  it('detects a small scroll away from the bottom', () => {
+    setChatScroll(window, 360, 500, 100);
+    assert.ok(!window.isAtBottom());
   });
 
   it('should scroll to bottom on force', () => {
     setChatScroll(window, 100, 500, 100);
     window.scrollToBottomForce();
     assert.equal(window.chatContainer.scrollTop, 500);
-    assert.equal(window.nearBottom, true);
   });
 });
 

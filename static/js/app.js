@@ -83,7 +83,7 @@ async function sendMessage(content) {
     frame = null;
     answer.firstChild.appendData(pending);
     pending = '';
-    if (nearBottom) scrollToBottomForce();
+    if (followingReply) scrollToBottomForce();
   };
 
   try {
@@ -103,7 +103,7 @@ async function sendMessage(content) {
       if (!frame) frame = requestAnimationFrame(paint);
     });
     if (!answer) throw new Error('Empty response');
-    formatAnswer(answer, answer.textContent + pending);
+    preserveChatScroll(() => formatAnswer(answer, answer.textContent + pending));
     notifyIfAway(false);
   } catch (err) {
     user.dataset.skip = 'true';
@@ -116,12 +116,12 @@ async function sendMessage(content) {
       error.dataset.skip = 'true';
       notifyIfAway(true);
     }
+    if (followingReply) scrollToBottomForce();
   } finally {
     if (frame) cancelAnimationFrame(frame);
     abortController = null;
     toggleInput(false);
-    if (nearBottom) scrollToBottomForce();
-    inputEl.focus();
+    inputEl.focus({ preventScroll: true });
   }
 }
 
@@ -164,7 +164,7 @@ document.addEventListener('keydown', (e) => {
         e.preventDefault();
         e.stopPropagation();
         chatContainer.scrollTop -= SCROLL_STEP;
-        nearBottom = false;
+        followingReply = false;
         break;
     }
   }

@@ -1,24 +1,32 @@
-let nearBottom = true;
-window.nearBottom = nearBottom;
+let followingReply = true;
 
-function isNearBottom() {
-  return chatContainer.scrollTop + chatContainer.clientHeight >= chatContainer.scrollHeight - SCROLL_THRESHOLD;
+function isAtBottom() {
+  // scrollTop can be fractional while scrollHeight and clientHeight are rounded.
+  return chatContainer.scrollTop + chatContainer.clientHeight >= chatContainer.scrollHeight - 1;
 }
 
 function scrollToBottomForce() {
-  nearBottom = true;
-  window.nearBottom = nearBottom;
+  followingReply = true;
   chatContainer.scrollTop = chatContainer.scrollHeight;
 }
 
-chatContainer.addEventListener('wheel', () => {
-  nearBottom = false;
-  window.nearBottom = nearBottom;
-});
+function preserveChatScroll(update) {
+  const scrollTop = chatContainer.scrollTop;
+  const follow = followingReply && isAtBottom();
+  update();
+  if (follow) {
+    scrollToBottomForce();
+  } else {
+    chatContainer.scrollTop = scrollTop;
+  }
+}
+
+chatContainer.addEventListener('wheel', (event) => {
+  if (event.deltaY < 0) followingReply = false;
+}, { passive: true });
 
 chatContainer.addEventListener('scroll', () => {
-  nearBottom = isNearBottom();
-  window.nearBottom = nearBottom;
+  followingReply = isAtBottom();
 });
 
 function addCodeCopyButtons(el) {
@@ -64,7 +72,8 @@ function loadScript(src) {
 }
 
 async function renderMath(el) {
-  if (typeof renderMathInElement !== 'function') {
+  const needsMathScripts = typeof renderMathInElement !== 'function';
+  if (needsMathScripts) {
     if (!/\$|\\[([]/.test(el.textContent)) return;
     try {
       mathReady ??= loadScript('/katex/katex.min.js').then(() => loadScript('/katex/auto-render.min.js'));
@@ -74,18 +83,23 @@ async function renderMath(el) {
       return;
     }
   }
-  try {
-    renderMathInElement(el, {
-      delimiters: [
-        { left: '$$', right: '$$', display: true },
-        { left: '\\[', right: '\\]', display: true },
-        { left: '$', right: '$', display: false },
-        { left: '\\(', right: '\\)', display: false },
-      ],
-      ignoredTags: ['pre', 'code'],
-      maxSize: 20,
-    });
-  } catch (_) {}
+  const render = () => {
+    try {
+      renderMathInElement(el, {
+        delimiters: [
+          { left: '$$', right: '$$', display: true },
+          { left: '\\[', right: '\\]', display: true },
+          { left: '$', right: '$', display: false },
+          { left: '\\(', right: '\\)', display: false },
+        ],
+        ignoredTags: ['pre', 'code'],
+        maxSize: 20,
+      });
+    } catch (_) {}
+  };
+  // The reader may have scrolled while the math scripts were loading.
+  if (needsMathScripts && messagesEl.contains(el)) preserveChatScroll(render);
+  else render();
 }
 
 function closeDropdown() {
