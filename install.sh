@@ -6,27 +6,94 @@ bin="$HOME/.local/bin/mikoai"
 data_home="${XDG_DATA_HOME:-$HOME/.local/share}"
 app_id=io.github.mikothedog.mikoai
 
-# Only request system privileges when build or desktop dependencies are missing.
-if ! command -v notify-send >/dev/null || ! command -v xdg-open >/dev/null ||
-   ! command -v go >/dev/null || ! command -v g++ >/dev/null ||
-   ! command -v pkg-config >/dev/null || ! pkg-config --exists gtk+-3.0 webkit2gtk-4.1; then
-  if command -v pacman >/dev/null; then
-    sudo pacman -S --needed go gcc pkgconf gtk3 webkit2gtk-4.1 libnotify xdg-utils
-  elif command -v apt-get >/dev/null; then
-    sudo apt-get install build-essential pkg-config libgtk-3-dev libwebkit2gtk-4.1-dev libnotify-bin xdg-utils
+has() { command -v "$1" >/dev/null 2>&1; }
+
+confirm() {
+  local answer
+  [[ -t 0 ]] && read -r -p "$1 [y/N] " answer && [[ $answer == [yY] ]]
+}
+
+# A working command or library also counts when installed outside the package manager.
+manager=none
+if has pacman; then
+  manager=pacman
+elif has apt-get; then
+  manager=apt
+fi
+
+apt_ready=false
+install_missing() {
+  if (( $# == 0 )); then return; fi
+  echo "Missing packages: $*"
+  case $manager in
+    pacman) sudo pacman -S --needed "$@" ;;
+    apt)
+      if ! "$apt_ready"; then
+        sudo apt-get update
+        apt_ready=true
+      fi
+      sudo apt-get install --no-upgrade "$@"
+      ;;
+    *) echo "Automatic package installation supports Arch Linux and Ubuntu." >&2; exit 1 ;;
+  esac
+}
+
+# Go 1.21+ can select the toolchain required by go.mod automatically.
+find_go() {
+  local candidate version
+  for candidate in go /usr/local/go/bin/go /usr/bin/go /usr/lib/go-*/bin/go; do
+    has "$candidate" || continue
+    version=$(GOTOOLCHAIN=local "$candidate" env GOVERSION 2>/dev/null) || continue
+    if [[ $version =~ ^go1\.([0-9]+) ]] && (( BASH_REMATCH[1] >= 21 )); then
+      go_cmd=$candidate
+      return 0
+    fi
+  done
+  return 1
+}
+
+packages=()
+need() {
+  if [[ $manager == pacman ]]; then
+    packages+=("$1")
   else
-    echo "Install Go, a C/C++ compiler, pkg-config, GTK 3 and WebKitGTK 4.1 development files, notify-send and xdg-open first." >&2
-    exit 1
+    packages+=("$2")
+  fi
+}
+
+if ! find_go; then
+  # Ubuntu 22.04's default Go predates automatic toolchain selection.
+  if [[ $manager == apt && -f /etc/os-release ]] && grep -q '^VERSION_CODENAME=jammy$' /etc/os-release; then
+    need go golang-1.22-go
+  else
+    need go golang-go
   fi
 fi
-if ! command -v go >/dev/null; then
-  echo "Install Go $(awk '/^go / {print $2}' go.mod) or newer from https://go.dev/dl/ and rerun ./install.sh." >&2
+if [[ $manager == pacman ]]; then
+  if ! has gcc || ! has g++; then packages+=(gcc); fi
+else
+  has gcc || packages+=(gcc)
+  has g++ || packages+=(g++)
+fi
+has notify-send || need libnotify libnotify-bin
+has xdg-open || need xdg-utils xdg-utils
+has zenity || need zenity zenity
+if ! has pkg-config; then
+  need pkgconf pkg-config
+  install_missing "${packages[@]}"
+  packages=()
+fi
+pkg-config --exists gtk+-3.0 || need gtk3 libgtk-3-dev
+pkg-config --exists webkit2gtk-4.1 || need webkit2gtk-4.1 libwebkit2gtk-4.1-dev
+install_missing "${packages[@]}"
+if ! find_go; then
+  echo "Could not locate a Go toolchain with automatic version selection." >&2
   exit 1
 fi
 
 echo "Building MikoAI..."
 mkdir -p "$(dirname "$bin")"
-go build -trimpath -ldflags="-s -w" -mod=vendor -o "$bin" .
+GOTOOLCHAIN=auto CGO_ENABLED=1 "$go_cmd" build -trimpath -ldflags="-s -w" -mod=vendor -o "$bin" .
 
 # Desktop sessions can have a different PATH from interactive shells.
 desktop="$data_home/applications/$app_id.desktop"
@@ -45,8 +112,46 @@ if [[ -d "$data_home/$app_id" && ! -s "${XDG_CONFIG_HOME:-$HOME/.config}/mikoai/
   echo "Your old browser preference won't carry over. Open MikoAI without a prompt"
   echo "and reselect your model once, or use --model for each command-line prompt."
 fi
-if ! models=$("$bin" --list-models 2>/dev/null); then
-  echo "Start Ollama with 'ollama serve' before opening MikoAI."
-elif [[ -z $models ]]; then
-  echo "Install a local model first, for example: ollama pull llama3.2"
+
+# A running local server is sufficient, including a container without a host CLI.
+list_models() { models=$("$bin" --list-models 2>/dev/null); }
+if ! list_models; then
+  if has ollama; then
+    if ! has systemctl || ! systemctl cat ollama.service >/dev/null 2>&1 ||
+       ! confirm "Start the existing Ollama service?"; then
+      echo "Start Ollama with 'ollama serve' before opening MikoAI."
+      exit 0
+    fi
+    sudo systemctl start ollama.service
+  elif [[ $manager == pacman ]] && confirm "Install Ollama and start its system service?"; then
+    install_missing ollama
+    sudo systemctl start ollama.service
+  elif [[ $manager == apt ]] && confirm "Run Ollama's official installer (may configure services and GPU drivers)?"; then
+    packages=()
+    has curl || packages+=(curl)
+    has zstd || packages+=(zstd)
+    install_missing "${packages[@]}"
+    installer=$(mktemp)
+    trap 'rm -f "$installer"' EXIT
+    curl -fsSL https://ollama.com/install.sh -o "$installer"
+    sh "$installer"
+  else
+    echo "MikoAI needs a local Ollama server to chat. Rerun ./install.sh for setup."
+    exit 0
+  fi
+  for _ in {1..10}; do
+    if list_models; then break; fi
+    sleep 1
+  done
+  if [[ -z $models ]] && ! list_models; then
+    echo "Start Ollama with 'ollama serve' before opening MikoAI."
+    exit 0
+  fi
+fi
+if [[ -z $models ]]; then
+  if has ollama && confirm "Download llama3.2:1b as your first local model?"; then
+    OLLAMA_HOST=127.0.0.1:11434 ollama pull llama3.2:1b
+  else
+    echo "No local models found. Add one to Ollama before opening MikoAI."
+  fi
 fi
