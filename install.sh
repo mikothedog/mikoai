@@ -97,7 +97,7 @@ GOTOOLCHAIN=auto CGO_ENABLED=1 "$go_cmd" build -trimpath -ldflags="-s -w" -mod=v
 
 # Desktop sessions can have a different PATH from interactive shells.
 desktop="$data_home/applications/$app_id.desktop"
-install -Dm644 "data/$app_id.svg" "$data_home/icons/hicolor/scalable/apps/$app_id.svg"
+install -Dm644 "mikoai-icon.svg" "$data_home/icons/hicolor/scalable/apps/$app_id.svg"
 mkdir -p "$(dirname "$desktop")"
 while IFS= read -r line; do
   if [[ $line == Exec=* ]]; then
