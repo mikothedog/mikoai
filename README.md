@@ -4,6 +4,8 @@ A lightweight Linux desktop chat for local [Ollama](https://ollama.com/) models.
 It remembers your model choice and keeps chat history in memory until you close
 the window.
 
+![MikoAI showing a conversation with a local Gemma model about why stars twinkle](docs/mikoai-chat.png)
+
 ## Install
 
 ```sh
